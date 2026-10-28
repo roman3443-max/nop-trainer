@@ -1,0 +1,50 @@
+{
+  "name": "nop-trainer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "prisma generate && prisma migrate deploy && next build",
+    "build:local": "prisma generate && next build",
+    "generate:content": "node scripts/extract-content.mjs",
+    "check:leaks": "node scripts/check-leaks.mjs",
+    "check:llm": "node scripts/check-llm.mjs",
+    "test": "vitest run",
+    "verify": "npm run generate:content && npm run test && npm run check:leaks",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "reset-pin": "node scripts/reset-pin.mjs",
+    "export": "node scripts/export.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "eval": "node scripts/eval.mjs"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.18.0",
+    "bcryptjs": "^3.0.2",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.468.0",
+    "next": "^15.1.0",
+    "openai": "^4.104.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "server-only": "^0.0.1",
+    "tailwind-merge": "^2.6.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.0.2",
+    "@types/react-dom": "^19.0.2",
+    "autoprefixer": "^10.4.20",
+    "eslint": "^9.17.0",
+    "eslint-config-next": "^15.1.0",
+    "postcss": "^8.4.49",
+    "prisma": "^6.18.0",
+    "tailwindcss": "^3.4.17",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

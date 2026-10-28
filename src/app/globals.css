@@ -1,0 +1,67 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --brand: #1E5AAA;
+  --brand-dark: #15427F;
+  --brand-soft: #E8EFF8;
+  --brand-red: #ED1B2F;
+  --reward: #F2B33D;
+  --success: #1F9D6B;
+  --ink: #0F1B2D;
+  --muted: #5B6B80;
+  --line: #D9E1EC;
+  --bg: #F5F7FA;
+  --font-heading: "Montserrat";
+  --font-sans: "Inter";
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+.markdown-lite table {
+  width: 100%;
+  border-collapse: collapse;
+  overflow: hidden;
+}
+
+.markdown-lite th,
+.markdown-lite td {
+  border: 1px solid var(--line);
+  padding: 0.55rem 0.7rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown-lite th {
+  background: var(--brand-soft);
+}
+
+.markdown-lite p {
+  margin: 0.75rem 0;
+}

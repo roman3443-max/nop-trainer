@@ -1,0 +1,114 @@
+import "server-only";
+
+import { createHash, randomBytes } from "node:crypto";
+import bcrypt from "bcryptjs";
+import type { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
+
+export const sessionCookieName = "nop_session";
+const sessionDays = 30;
+
+export function hashOpaqueValue(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+export function getClientIp(request: NextRequest) {
+  return (
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip") ||
+    "unknown"
+  );
+}
+
+export async function hashPin(pin: string) {
+  return bcrypt.hash(pin, 12);
+}
+
+export async function verifyPin(pin: string, pinHash: string) {
+  return bcrypt.compare(pin, pinHash);
+}
+
+export async function createSession(studentId: string) {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + sessionDays * 24 * 60 * 60 * 1000);
+  await prisma.session.create({
+    data: {
+      tokenHash: hashOpaqueValue(token),
+      studentId,
+      expiresAt
+    }
+  });
+  return { token, expiresAt };
+}
+
+export function setSessionCookie(response: NextResponse, token: string, expiresAt: Date) {
+  response.cookies.set(sessionCookieName, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    expires: expiresAt
+  });
+}
+
+export function clearSessionCookie(response: NextResponse) {
+  response.cookies.set(sessionCookieName, "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0
+  });
+}
+
+export async function getSessionStudent(request: NextRequest) {
+  const token = request.cookies.get(sessionCookieName)?.value;
+  if (!token) {
+    return null;
+  }
+  const session = await prisma.session.findUnique({
+    where: { tokenHash: hashOpaqueValue(token) },
+    include: { student: true }
+  });
+  if (!session || session.expiresAt <= new Date()) {
+    return null;
+  }
+  return session.student;
+}
+
+export async function deleteSession(request: NextRequest) {
+  const token = request.cookies.get(sessionCookieName)?.value;
+  if (!token) {
+    return;
+  }
+  await prisma.session.deleteMany({ where: { tokenHash: hashOpaqueValue(token) } });
+}
+
+export async function tooManyLoginFailures(input: { normalizedName: string; group: string; ipHash: string }) {
+  const since = new Date(Date.now() - 15 * 60 * 1000);
+  const [nameFailures, ipFailures] = await Promise.all([
+    prisma.loginFailure.count({
+      where: {
+        normalizedName: input.normalizedName,
+        group: input.group,
+        createdAt: { gte: since }
+      }
+    }),
+    prisma.loginFailure.count({
+      where: {
+        ipHash: input.ipHash,
+        createdAt: { gte: since }
+      }
+    })
+  ]);
+  return nameFailures >= 10 || ipFailures >= 10;
+}
+
+export async function recordLoginFailure(input: {
+  studentId?: string;
+  normalizedName: string;
+  group: string;
+  ipHash: string;
+}) {
+  await prisma.loginFailure.create({ data: input });
+}
