@@ -4,7 +4,7 @@ import { getSessionStudent } from "@/lib/auth";
 import { appConfig } from "@/lib/config";
 import { getSimulation } from "@/lib/content";
 import { prisma } from "@/lib/db";
-import { getLlmErrorCode, getOpenAIClient, hasOpenAIKey, llmConfig } from "@/lib/llm";
+import { getLlmErrorCode, getLlmUserMessage, getOpenAIClient, hasOpenAIKey, llmConfig } from "@/lib/llm";
 import { normalizeEvidenceText } from "@/lib/text-normalization";
 import { parseCharacterReply } from "@/lib/character-reply";
 import { hasDailyTokenBudget, takeRateLimit } from "@/lib/rate-limit";
@@ -156,7 +156,7 @@ export async function POST(request: NextRequest, { params }: Props) {
     ]);
     return NextResponse.json(
       {
-        error: "Не удалось подключиться к LLM. Реплика не сохранена; попробуйте ещё раз.",
+        error: getLlmUserMessage(error, "Не удалось подключиться к LLM. Реплика не сохранена; попробуйте ещё раз."),
         studentMessageSaved: false
       },
       { status: 502 }

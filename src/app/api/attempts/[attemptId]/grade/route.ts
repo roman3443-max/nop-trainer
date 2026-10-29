@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { toPublicGrade } from "@/lib/grade-visibility";
 import { checkAndScoreGrade } from "@/lib/grading";
 import { buildGraderSchema } from "@/lib/grader-schema";
-import { getLlmErrorCode, getOpenAIClient, hasOpenAIKey, llmConfig } from "@/lib/llm";
+import { getLlmErrorCode, getLlmUserMessage, getOpenAIClient, hasOpenAIKey, llmConfig } from "@/lib/llm";
 import { hasDailyTokenBudget, takeRateLimit } from "@/lib/rate-limit";
 import { earnedBadgeIds } from "@/lib/achievements";
 
@@ -122,6 +122,7 @@ export async function POST(request: NextRequest, { params }: Props) {
   const transcript = buildTranscript(attempt.messages);
   const startedAt = Date.now();
   let lastError = "grading_failed";
+  let userError = "Не удалось получить разбор. Диалог сохранён, попробуйте повторить разбор.";
 
   for (let tryIndex = 0; tryIndex < 2; tryIndex += 1) {
     try {
@@ -188,6 +189,7 @@ export async function POST(request: NextRequest, { params }: Props) {
       return NextResponse.json({ grade: publicGrade });
     } catch (error) {
       lastError = getLlmErrorCode(error, "grading_failed");
+      userError = getLlmUserMessage(error, userError);
     }
   }
 
@@ -203,5 +205,5 @@ export async function POST(request: NextRequest, { params }: Props) {
       }
     })
   ]);
-  return NextResponse.json({ error: "Не удалось получить разбор. Диалог сохранён, попробуйте повторить разбор." }, { status: 502 });
+  return NextResponse.json({ error: userError }, { status: 502 });
 }
