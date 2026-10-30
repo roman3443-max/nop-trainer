@@ -4,7 +4,7 @@ import { getSessionStudent } from "@/lib/auth";
 import { appConfig } from "@/lib/config";
 import { getSimulation } from "@/lib/content";
 import { prisma } from "@/lib/db";
-import { getLlmErrorCode, getLlmUserMessage, getOpenAIClient, hasOpenAIKey, llmConfig } from "@/lib/llm";
+import { createRoleStream, getLlmErrorCode, getLlmUserMessage, getMissingLlmKeyMessage, hasLlmKey, llmConfig, type RoleStreamEvent } from "@/lib/llm";
 import { normalizeEvidenceText } from "@/lib/text-normalization";
 import { parseCharacterReply } from "@/lib/character-reply";
 import { hasDailyTokenBudget, takeRateLimit } from "@/lib/rate-limit";
@@ -70,9 +70,9 @@ export async function POST(request: NextRequest, { params }: Props) {
   if (lastStudentMessage && Date.now() - lastStudentMessage.createdAt.getTime() < 3000) {
     return NextResponse.json({ error: "Подождите 3 секунды перед следующей репликой." }, { status: 429 });
   }
-  if (!hasOpenAIKey()) {
+  if (!hasLlmKey()) {
     return NextResponse.json(
-      { error: "OPENAI_API_KEY не задан в .env. Добавьте ключ и перезапустите dev-сервер.", studentMessageSaved: false },
+      { error: getMissingLlmKeyMessage(), studentMessageSaved: false },
       { status: 503 }
     );
   }
@@ -118,29 +118,10 @@ export async function POST(request: NextRequest, { params }: Props) {
   const encoder = new TextEncoder();
   const startedAt = Date.now();
   let output = "";
-  let responseStream: AsyncIterable<{
-    type: string;
-    delta?: string;
-    response?: {
-      usage?: {
-        input_tokens?: number;
-        output_tokens?: number;
-        total_tokens?: number;
-      } | null;
-    };
-  }>;
+  let responseStream: AsyncIterable<RoleStreamEvent>;
 
   try {
-    responseStream = (await getOpenAIClient().responses.create(
-      {
-        model: llmConfig.roleModel,
-        instructions,
-        input,
-        max_output_tokens: appConfig.roleMaxOutputTokens,
-        stream: true
-      },
-      { timeout: 45_000 }
-    )) as typeof responseStream;
+    responseStream = await createRoleStream({ instructions, prompt: input, maxOutputTokens: appConfig.roleMaxOutputTokens });
   } catch (error) {
     await prisma.$transaction([
       prisma.llmCall.create({
@@ -176,12 +157,12 @@ export async function POST(request: NextRequest, { params }: Props) {
     async start(controller) {
       try {
         for await (const event of responseStream) {
-          if (event.type === "response.output_text.delta") {
-            output += event.delta ?? "";
-            controller.enqueue(encoder.encode(event.delta ?? ""));
+          if (event.type === "delta") {
+            output += event.delta;
+            controller.enqueue(encoder.encode(event.delta));
           }
-          if (event.type === "response.completed") {
-            const usage = event.response?.usage;
+          if (event.type === "completed") {
+            const usage = event.usage;
             const characterReply = parseCharacterReply(output, simulation.speakers);
             await prisma.$transaction([
               prisma.message.create({

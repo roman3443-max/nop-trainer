@@ -41,33 +41,30 @@ function errorPayload(error) {
 
 loadDotEnv();
 
-const apiKey = process.env.OPENAI_API_KEY?.trim();
+const provider = process.env.LLM_PROVIDER === "kimi" ? "kimi" : "openai";
+const apiKey = (provider === "kimi" ? process.env.KIMI_API_KEY : process.env.OPENAI_API_KEY)?.trim();
 if (!apiKey) {
-  console.log(JSON.stringify({ ok: false, message: "OPENAI_API_KEY is not set" }, null, 2));
+  console.log(JSON.stringify({ ok: false, provider, message: `${provider === "kimi" ? "KIMI_API_KEY" : "OPENAI_API_KEY"} is not set` }, null, 2));
   process.exitCode = 1;
 } else {
-  const model = process.env.ROLE_MODEL || "gpt-4.1-mini";
+  const model = process.env.ROLE_MODEL || (provider === "kimi" ? "kimi-k2.5" : "gpt-4.1-mini");
   const client = new OpenAI({
     apiKey,
-    baseURL: process.env.OPENAI_BASE_URL || undefined
+    baseURL: provider === "kimi" ? (process.env.KIMI_BASE_URL || "https://api.moonshot.ai/v1") : (process.env.OPENAI_BASE_URL || undefined)
   });
 
   try {
-    const response = await client.responses.create(
-      {
-        model,
-        input: "Ответь одним словом: ок",
-        max_output_tokens: 20
-      },
-      { timeout: 20_000 }
-    );
+    const response = provider === "kimi"
+      ? await client.chat.completions.create({ model, messages: [{ role: "user", content: "Ответь одним словом: ок" }], max_tokens: 20 }, { timeout: 20_000 })
+      : await client.responses.create({ model, input: "Ответь одним словом: ок", max_output_tokens: 20 }, { timeout: 20_000 });
     console.log(
       JSON.stringify(
         {
           ok: true,
+          provider,
           model,
           responseId: response.id,
-          outputText: response.output_text
+          outputText: provider === "kimi" ? response.choices[0]?.message.content : response.output_text
         },
         null,
         2
