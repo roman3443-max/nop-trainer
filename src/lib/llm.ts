@@ -79,6 +79,11 @@ export function getLlmUserMessage(error: unknown, fallback: string) {
       ? "Ключ Kimi недействителен или отозван. Проверьте KIMI_API_KEY на сервере."
       : "Ключ OpenAI недействителен или отозван. Проверьте OPENAI_API_KEY на сервере.";
   }
+  if (text.includes("exceeded_current_quota_error") || text.includes("insufficient balance")) {
+    return llmConfig.provider === "kimi"
+      ? "На API-балансе Kimi недостаточно средств. Пополните баланс в Kimi Open Platform и повторите попытку."
+      : "Для OpenAI API исчерпан доступный баланс или лимит расходов. Проверьте биллинг аккаунта.";
+  }
   return fallback;
 }
 
