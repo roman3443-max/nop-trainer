@@ -25,17 +25,24 @@ function loadDotEnv() {
   }
 }
 
-function errorPayload(error) {
+function redactErrorMessage(message) {
+  return String(message)
+    .replace(/\b(?:sk|ak)-[a-zA-Z0-9_-]+\b/g, "[redacted]")
+    .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]");
+}
+
+function errorPayload(error, provider) {
   if (!(error instanceof Error)) {
-    return { ok: false, message: "unknown_error" };
+    return { ok: false, provider, message: "unknown_error" };
   }
   return {
     ok: false,
+    provider,
     name: error.name,
     status: error.status,
     code: error.code,
     type: error.type,
-    message: error.message
+    message: redactErrorMessage(error.message)
   };
 }
 
@@ -71,7 +78,7 @@ if (!apiKey) {
       )
     );
   } catch (error) {
-    console.log(JSON.stringify(errorPayload(error), null, 2));
+    console.log(JSON.stringify(errorPayload(error, provider), null, 2));
     process.exitCode = 1;
   }
 }
