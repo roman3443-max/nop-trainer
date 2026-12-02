@@ -220,7 +220,7 @@ mkdirSync(join(tempRoot, "simulations"), { recursive: true });
 
 try {
   writeFileSync(join(tempRoot, "legend.md"), `${publicLegend}\n`, "utf8");
-  writeFileSync(join(tempRoot, "grader.md"), `Ты — бот-разборщик${graderBase}`, "utf8");
+  writeFileSync(join(tempRoot, "grader.md"), `Ты — бот-разборщик ${graderBase}`, "utf8");
   for (const simulation of simulations) {
     writeFileSync(join(tempRoot, "simulations", `${simulation.id}.json`), `${JSON.stringify(simulation, null, 2)}\n`, "utf8");
   }
