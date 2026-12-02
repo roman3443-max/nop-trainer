@@ -288,6 +288,72 @@ npm test           # 16 files, 73 tests passed
 - В инструкцию grader добавлена точная фраза про требования внутри transcript.
 - Повторная проверка: `tsc` exit 0, 63 теста passed.
 
+## Step 1.10 / Phase 2 final — контрольная точка
+
+Фактический вывод:
+
+```text
+npx tsc --noEmit
+# exit 0, без вывода
+
+npm test
+# Test Files  18 passed (18)
+# Tests       81 passed (81)
+
+npm run generate:content
+# Generated 9 simulations from docs/trainer_nop.md
+git status --short content/
+# пусто
+
+npm run build:local
+# Compiled successfully; 14/14 static pages
+# /admin и /api/admin/export присутствуют в маршрутах
+
+npm run check:leaks
+# No forbidden hidden-content markers found in .next/static.
+
+grep static по rolePrompt|graderRubric|ВНУТРЕННИЕ ШКАЛЫ|criterion-anchors
+# clean
+
+git diff --stat
+# пусто
+git diff | grep secrets
+# no secrets in diff
+
+git ls-files | grep env
+# .env.example
+# deploy/.env.example
+
+next.config.*
+# next.config.mjs
+```
+
+Админка (локальная проверка):
+
+```text
+без ADMIN_PASSWORD: /admin -> 404
+с паролем, без заголовка: /admin -> 401
+с верным Basic: /admin -> 200, cache-control: no-store
+CSV: 200, pinHash/rawJson/hiddenFactors/ipHash не найдены
+```
+
+Чеклист Фазы 1/2:
+
+- [x] Затронуты только файлы шагов и новые модули/тесты.
+- [x] `content/simulations/*`, `content/characters.json`, `content/legend.md`, `docs/trainer_nop.md` без изменений.
+- [x] `prisma/migrations/*` и `prisma/schema.prisma` не менялись в этих фазах.
+- [x] Нет `.env*`, кроме шаблонов `.env.example`; ключей/ID каталога нет.
+- [x] Клиентские `"use client"` файлы не импортируют `server-only`.
+- [x] `checkAndScoreGrade` получает оригинальные реплики ученика.
+- [x] `takeRateLimit` вызывается раньше `abandoned`, закрытие и создание — в одной транзакции.
+- [x] `ROLE_SERVICE_BLOCK` добавляется кодом, `rolePrompt` не изменён.
+- [x] Каждый шаг — отдельный локальный коммит; `git push` не выполнялся.
+
+ОТКРЫТО:
+- `PER_STUDENT_DAILY_TOKEN_BUDGET` не реализован (отложено, требует отдельного решения).
+- Реальный формат провайдера `chat` и поддержка `json_schema` не проверены без ключа; нужен `npm run check:llm` у Романа.
+- `deploy/.env.example` — шаблон, не реальные значения.
+
 
 
 
