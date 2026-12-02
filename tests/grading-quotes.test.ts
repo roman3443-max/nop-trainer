@@ -22,4 +22,22 @@ describe("quote validation", () => {
   it("rejects a quote shorter than 12 characters", () => {
     expect(quoteAppearsInStudentMessages("пять дней", messages)).toBe(false);
   });
+
+  it("accepts two real NOP fragments separated by an ellipsis", () => {
+    const parts = ["Сначала уточни объём", "Потом зафиксируй дату"];
+    expect(quoteAppearsInStudentMessages("Сначала уточни объём... Потом зафиксируй дату", parts)).toBe(true);
+    expect(quoteAppearsInStudentMessages("Сначала уточни объём… Потом зафиксируй дату", parts)).toBe(true);
+  });
+
+  it("rejects an ellipsis quote with a fabricated part", () => {
+    expect(quoteAppearsInStudentMessages("Сначала уточни объём... Придумай скидку", ["Сначала уточни объём"])).toBe(false);
+  });
+
+  it("rejects an ellipsis quote with a character part", () => {
+    expect(quoteAppearsInStudentMessages("Сначала уточни объём... Клиент сказал дорого", ["Сначала уточни объём"])).toBe(false);
+  });
+
+  it("rejects short ellipsis fragments", () => {
+    expect(quoteAppearsInStudentMessages("да ... нет", ["да", "нет"])).toBe(false);
+  });
 });
