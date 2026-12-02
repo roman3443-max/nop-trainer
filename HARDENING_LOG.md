@@ -53,4 +53,20 @@ npx tsc --noEmit   # exit 0
 npm test           # 10 files, 45 tests passed
 ```
 
+## Step 1.3 — cooldown аттестации
+
+- `certificationCooldownUntil` теперь возвращает `null` для неаттестационных симуляций.
+- Закрытые без оценки попытки (`finished`, `grading_failed`, `abandoned`) учитываются только при `studentMessageCount >= minStudentMessagesForGrading`.
+- Активные и короткие (<6 реплик) попытки кулдаун не запускают.
+- `attempts/route.ts` сначала проверяет дневной лимит, и только потом переводит старую активную попытку в `abandoned`.
+- Добавлен `tests/certification.test.ts` (6 тестов).
+
+Проверки:
+
+```text
+npx tsc --noEmit   # exit 0
+npm test           # 11 files, 51 tests passed
+```
+
+
 
