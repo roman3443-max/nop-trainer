@@ -176,6 +176,61 @@ npx tsc --noEmit   # exit 0
 npm test           # 15 files, 69 tests passed
 ```
 
+## Step 1.10 — контрольная точка Фазы 1
+
+Фактический вывод:
+
+```text
+npx tsc --noEmit
+# exit 0, без вывода
+
+npm test
+# Test Files  15 passed (15)
+# Tests       69 passed (69)
+
+npm run generate:content
+# Generated 9 simulations from docs/trainer_nop.md
+git status --short content/
+# пусто
+
+npm run build:local
+# Compiled successfully; 14/14 static pages
+
+npm run check:leaks
+# No forbidden hidden-content markers found in .next/static.
+
+grep static по rolePrompt|graderRubric|ВНУТРЕННИЕ ШКАЛЫ|criterion-anchors
+# clean
+
+git diff --stat
+# пусто
+git diff | grep secrets
+# no secrets in diff
+
+git ls-files | grep env
+# .env.example
+# deploy/.env.example
+
+next.config.*
+# next.config.mjs
+```
+
+Чеклист:
+
+- [x] Затронуты только файлы шагов и новые модули/тесты.
+- [x] `content/simulations/*`, `content/characters.json`, `content/legend.md`, `docs/trainer_nop.md` без изменений.
+- [x] `prisma/migrations/*` и `prisma/schema.prisma` в Фазе 1 не менялись.
+- [x] Нет `.env*`, кроме шаблонов `.env.example`; ключей/ID каталога нет.
+- [x] Клиентские `"use client"` файлы не импортируют `server-only`.
+- [x] `checkAndScoreGrade` получает оригинальные реплики ученика.
+- [x] `takeRateLimit` вызывается раньше `abandoned`, закрытие и создание — в одной транзакции.
+- [x] `ROLE_SERVICE_BLOCK` добавляется кодом, `rolePrompt` не изменён.
+- [x] Каждый шаг — отдельный локальный коммит; `git push` не выполнялся.
+
+Открыто:
+- `deploy/.env.example` — шаблон, не реальный env; это не нарушение.
+- Реальный формат провайдера `chat` и `json_schema` не проверен без ключа.
+
 ## Step 1.3a/1.4a — уточнения
 
 - Закрытие старой попытки и создание новой объединены в `prisma.$transaction`; `takeRateLimit` вызывается раньше.
