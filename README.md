@@ -59,7 +59,7 @@ npm run dev
 
 - `npm run generate:content` — пересобирает `content/` из `docs/trainer_nop.md`.
 
-Новые переменные окружения (значения не коммитятся): `TRUST_PROXY`, `IP_HASH_SALT`, `CHAT_API_KEY`, `CHAT_BASE_URL`, `CHAT_DEFAULT_HEADERS_JSON`, `CHAT_JSON_MODE`, `CHAT_STREAM_USAGE`, `PRIVACY_OPERATOR_NAME`, `PRIVACY_OPERATOR_CONTACT`, `PRIVACY_RETENTION_TEXT`, `PRIVACY_LLM_PROVIDER_TEXT`.
+Новые переменные окружения (значения не коммитятся): `TRUST_PROXY`, `IP_HASH_SALT`, `CHAT_API_KEY`, `CHAT_BASE_URL`, `CHAT_DEFAULT_HEADERS_JSON`, `CHAT_JSON_MODE`, `CHAT_STREAM_USAGE`, `PRIVACY_OPERATOR_NAME`, `PRIVACY_OPERATOR_CONTACT`, `PRIVACY_RETENTION_TEXT`, `PRIVACY_LLM_PROVIDER_TEXT`, `ADMIN_PASSWORD`.
 - `npm run test` — запускает vitest.
 - `npm run typecheck` — проверяет TypeScript без сборки.
 - `npm run check:leaks` — проверяет `.next/static` на скрытые маркеры после build.

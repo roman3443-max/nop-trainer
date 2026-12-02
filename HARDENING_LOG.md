@@ -250,6 +250,26 @@ npx tsc --noEmit   # exit 0
 npm test           # 17 files, 77 tests passed
 ```
 
+## Step 2.4 — read-only админка
+
+- `src/middleware.ts` (Node runtime) Basic-auth для `/admin/:path*` и `/api/admin/:path*`; без `ADMIN_PASSWORD` — 404.
+- `src/lib/admin-auth.ts` — SHA-256 + `timingSafeEqual`; пустой пароль всегда false.
+- `src/app/admin/page.tsx` — группы/ученики/попытки, только публичные поля.
+- `src/app/api/admin/export/route.ts` — CSV группы, `csvCell` с защитой формул.
+- `src/lib/csv.ts` + `tests/admin.test.ts`; `cache-control: no-store`.
+- `ADMIN_PASSWORD` добавлен в `.env.example` и README.
+
+Проверки:
+
+```text
+без ADMIN_PASSWORD: /admin -> 404
+с паролем, без заголовка: /admin -> 401
+с верным Basic: /admin -> 200, cache-control: no-store
+CSV: 200, pinHash/rawJson/hiddenFactors/ipHash не найдены
+npm run build:local: compiled successfully
+npm test: 18 files, 81 tests passed
+```
+
 ## Step 2.1 — цитаты и якоря
 
 - В инструкцию grader добавлено требование к `quote`: дословная подстрока 12–200 символов.
