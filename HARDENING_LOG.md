@@ -149,6 +149,20 @@ npx tsc --noEmit   # exit 0
 npm test           # 14 files, 66 tests passed
 ```
 
+## Step 1.8 — IP и сброс неудачных входов
+
+- `src/lib/client-ip.ts`: при `TRUST_PROXY=true` берётся последний `X-Forwarded-For`; иначе `x-real-ip`; иначе `unknown`.
+- `auth.ts`: `getClientIp` использует этот helper; `hashIp` — HMAC-SHA256 с `IP_HASH_SALT`, при отсутствии соли в production предупреждение и детерминированный fallback.
+- `hashOpaqueValue` для токенов сессий не изменён.
+- После успешного входа (existing и raced) `clearLoginFailures` удаляет только name/group, IP-записи не трогает.
+- `.env.example` и `deploy/yandex-cloud.md`: `TRUST_PROXY`, `IP_HASH_SALT`.
+- 3 теста `tests/client-ip.test.ts`; всего 69.
+
+```text
+npx tsc --noEmit   # exit 0
+npm test           # 15 files, 69 tests passed
+```
+
 ## Step 1.3a/1.4a — уточнения
 
 - Закрытие старой попытки и создание новой объединены в `prisma.$transaction`; `takeRateLimit` вызывается раньше.

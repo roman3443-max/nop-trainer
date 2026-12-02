@@ -2,9 +2,10 @@ import { Prisma } from "@prisma/client";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import {
+  clearLoginFailures,
   createSession,
   getClientIp,
-  hashOpaqueValue,
+  hashIp,
   hashPin,
   recordLoginFailure,
   setSessionCookie,
@@ -59,7 +60,7 @@ export async function POST(request: NextRequest) {
 
   const displayName = normalizeDisplayName(parsed.data.name);
   const normalizedName = normalizeStudentName(displayName);
-  const ipHash = hashOpaqueValue(getClientIp(request));
+  const ipHash = hashIp(getClientIp(request));
 
   // IP-лимит проверяем до кода группы: иначе неверный код можно перебирать бесконечно.
   if (await tooManyIpFailures(ipHash)) {
@@ -88,6 +89,7 @@ export async function POST(request: NextRequest) {
       await recordLoginFailure({ studentId: existing.id, normalizedName, group, ipHash });
       return NextResponse.json({ error: "Неверный PIN." }, { status: 401 });
     }
+    await clearLoginFailures({ normalizedName, group });
     return issueSession(existing, false);
   }
 
@@ -117,6 +119,7 @@ export async function POST(request: NextRequest) {
           await recordLoginFailure({ studentId: raced.id, normalizedName, group, ipHash });
           return NextResponse.json({ error: "Неверный PIN." }, { status: 401 });
         }
+        await clearLoginFailures({ normalizedName, group });
         return issueSession(raced, false);
       }
     }
