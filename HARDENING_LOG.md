@@ -163,6 +163,19 @@ npx tsc --noEmit   # exit 0
 npm test           # 15 files, 69 tests passed
 ```
 
+## Step 1.9 — согласие и реквизиты /privacy
+
+- В форме входа добавлен обязательный чекбокс согласия; без него кнопка disabled и уходит `consent: false`.
+- `loginSchema` требует `consent: z.literal(true)`; без согласия API отвечает 400 «Нужно согласие на обработку данных.».
+- `src/app/privacy/page.tsx` читает `PRIVACY_OPERATOR_NAME`, `PRIVACY_OPERATOR_CONTACT`, `PRIVACY_RETENTION_TEXT`, `PRIVACY_LLM_PROVIDER_TEXT`; пустое имя оператора показывает `[ЗАПОЛНИТЕ: наименование оператора]`.
+- `.env.example`: `STUDENT_IDENTITY="nickname"`, добавлены privacy-переменные.
+- Журналирование факта согласия (дата/версия) намеренно не делается в Фазе 1 — схема БД не меняется.
+
+```text
+npx tsc --noEmit   # exit 0
+npm test           # 15 files, 69 tests passed
+```
+
 ## Step 1.3a/1.4a — уточнения
 
 - Закрытие старой попытки и создание новой объединены в `prisma.$transaction`; `takeRateLimit` вызывается раньше.

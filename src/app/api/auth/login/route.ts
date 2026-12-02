@@ -28,7 +28,8 @@ export const runtime = "nodejs";
 const loginSchema = z.object({
   name: z.string().min(1).max(120),
   accessCode: z.string().min(1).max(120),
-  pin: z.string().min(4).max(32)
+  pin: z.string().min(4).max(32),
+  consent: z.literal(true)
 });
 
 type LoginStudent = {
@@ -53,7 +54,11 @@ async function issueSession(student: LoginStudent, created: boolean) {
 }
 
 export async function POST(request: NextRequest) {
-  const parsed = loginSchema.safeParse(await request.json().catch(() => null));
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object" || (body as { consent?: unknown }).consent !== true) {
+    return NextResponse.json({ error: "Нужно согласие на обработку данных." }, { status: 400 });
+  }
+  const parsed = loginSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Проверьте имя, код группы и PIN." }, { status: 400 });
   }

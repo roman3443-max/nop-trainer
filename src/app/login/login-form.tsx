@@ -16,6 +16,7 @@ export function LoginForm({ nameLabel, helper }: Props) {
   const [accessCode, setAccessCode] = useState("");
   const [pin, setPin] = useState("");
   const [showPin, setShowPin] = useState(false);
+  const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -27,7 +28,7 @@ export function LoginForm({ nameLabel, helper }: Props) {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, accessCode, pin })
+        body: JSON.stringify({ name, accessCode, pin, consent })
       });
       const payload = (await response.json()) as { error?: string; firstLogin?: boolean };
       if (!response.ok) {
@@ -105,11 +106,28 @@ export function LoginForm({ nameLabel, helper }: Props) {
         <p className="mt-2 text-xs text-muted">При первом входе этот PIN будет сохранён. Забыли PIN? Обратитесь к администратору курса — сброс делает он.</p>
       </div>
 
+      <label className="flex items-start gap-3 text-sm text-ink">
+        <input
+          type="checkbox"
+          checked={consent}
+          onChange={(event) => setConsent(event.target.checked)}
+          className="mt-1 h-4 w-4 rounded border-line text-brand focus:ring-brand"
+          required
+        />
+        <span>
+          Я согласен(на) на обработку данных (
+          <Link href="/privacy" className="font-semibold text-brand-dark underline">
+            политика
+          </Link>
+          ).
+        </span>
+      </label>
+
       {error ? <div role="alert" className="rounded-md border border-brand-red bg-white px-4 py-3 text-sm text-brand-red">{error}</div> : null}
 
       <button
         type="submit"
-        disabled={loading}
+        disabled={loading || !consent}
         className="premium-button inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 font-semibold text-white disabled:opacity-60"
       >
         <LogIn className="h-4 w-4" />
