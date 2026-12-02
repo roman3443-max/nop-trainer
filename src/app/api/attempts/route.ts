@@ -10,6 +10,7 @@ import { certificationCooldownUntil, isCertificationSimulation } from "@/lib/cer
 import { parseCharacterReplies } from "@/lib/character-reply";
 import { llmConfig } from "@/lib/llm";
 import { promptVersionFor } from "@/lib/prompt-version";
+import { planAttemptStart } from "@/lib/attempt-plan";
 
 export const runtime = "nodejs";
 
@@ -92,14 +93,22 @@ export async function POST(request: NextRequest) {
       status: "active"
     }
   });
-  if (active && !parsed.data.forceNew && active.promptVersion === promptVersion) {
-    return NextResponse.json({ attemptId: active.id, resumed: true });
-  }
-
   const activeStudentMessageCount = active
     ? await prisma.message.count({ where: { attemptId: active.id, role: "student" } })
     : 0;
-  const needsNewAttempt = Boolean(active && (parsed.data.forceNew || activeStudentMessageCount > 0));
+  const action = planAttemptStart({
+    hasActive: Boolean(active),
+    forceNew: Boolean(parsed.data.forceNew),
+    activePromptVersion: active?.promptVersion,
+    currentPromptVersion: promptVersion,
+    studentMessageCount: activeStudentMessageCount
+  });
+
+  if (action === "resume" && active) {
+    return NextResponse.json({ attemptId: active.id, resumed: true });
+  }
+
+  const needsNewAttempt = action === "new";
 
   if (needsNewAttempt) {
     const withinAttemptLimit = await takeRateLimit({
@@ -126,18 +135,6 @@ export async function POST(request: NextRequest) {
       })
     ]);
     return NextResponse.json({ attemptId: active.id, resumed: true });
-  }
-
-  if (!active) {
-    const withinAttemptLimit = await takeRateLimit({
-      scope: "attempts",
-      key: student.id,
-      window: "day",
-      limit: appConfig.maxAttemptsPerDay
-    });
-    if (!withinAttemptLimit) {
-      return NextResponse.json({ error: "Достигнут дневной лимит: 15 новых попыток. Возвращайтесь завтра." }, { status: 429 });
-    }
   }
 
   const createData = {

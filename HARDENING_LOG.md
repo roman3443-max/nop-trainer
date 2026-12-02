@@ -231,6 +231,25 @@ next.config.*
 - `deploy/.env.example` — шаблон, не реальный env; это не нарушение.
 - Реальный формат провайдера `chat` и `json_schema` не проверен без ключа.
 
+## Step 2.2 — хвосты и env
+
+- `hashOpaqueValue` остаётся нужен для токенов сессий; не удалён.
+- `createKimiGraderResponse` оставлен как обратный алиас `createChatGraderResponse`, чтобы не ломать внешние импорты.
+- В README добавлен список новых env (`TRUST_PROXY`, `IP_HASH_SALT`, `CHAT_*`, `PRIVACY_*`).
+- `PER_STUDENT_DAILY_TOKEN_BUDGET` не реализован: изменение выходит за 40 строк и требует отдельного решения; отложено.
+
+## Step 2.3 — план старта попытки
+
+- Новый `src/lib/attempt-plan.ts`: `planAttemptStart` → `resume | refresh | new`.
+- `attempts/route.ts` использует функцию; `new` сначала проверяет дневной лимит, затем `abandoned + create` в одной транзакции.
+- `resume` и `refresh` лимит не расходуют.
+- 4 теста `tests/attempt-plan.test.ts`; всего 77.
+
+```text
+npx tsc --noEmit   # exit 0
+npm test           # 17 files, 77 tests passed
+```
+
 ## Step 2.1 — цитаты и якоря
 
 - В инструкцию grader добавлено требование к `quote`: дословная подстрока 12–200 символов.
