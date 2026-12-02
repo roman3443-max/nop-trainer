@@ -48,8 +48,28 @@ describe("grader schema", () => {
       growth: [],
       rewrittenLine: { original: "old", improved: "new" },
       hiddenFactors: { revealed: [], missed: [] },
-      recommendationNote: "note"
+      recommendationNote: "note",
+      provider: "openai",
+      model: "gpt-4.1-2025-04-14",
+      usage: { input_tokens: 100, output_tokens: 50, total_tokens: 150 }
     });
     expect(parsed.scores).toHaveLength(6);
+    expect(parsed.provider).toBe("openai");
+    expect(parsed.model).toBe("gpt-4.1-2025-04-14");
+  });
+
+  it("rejects an invalid optional provider", () => {
+    expect(() =>
+      buildGraderSchema(simulation).parse({
+        scores: simulation.criteria.map((criterion) => ({ criterionId: criterion.id, score: 2, quote: "q", comment: "c" })),
+        redFlags: [],
+        strengths: [],
+        growth: [],
+        rewrittenLine: { original: "old", improved: "new" },
+        hiddenFactors: { revealed: [], missed: [] },
+        recommendationNote: "note",
+        provider: "unknown"
+      })
+    ).toThrow();
   });
 });

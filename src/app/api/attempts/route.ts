@@ -10,6 +10,7 @@ import { certificationCooldownUntil, isCertificationSimulation } from "@/lib/cer
 import { parseCharacterReplies } from "@/lib/character-reply";
 import { llmConfig } from "@/lib/llm";
 import { promptVersionFor } from "@/lib/prompt-version";
+import { planAttemptStart } from "@/lib/attempt-plan";
 
 export const runtime = "nodejs";
 
@@ -52,14 +53,29 @@ export async function POST(request: NextRequest) {
 
   const previousAttempts = await prisma.attempt.findMany({
     where: { studentId: student.id, simulationId: simulation.id },
-    select: { simulationId: true, level: true, finalScore: true, rawScore: true, penalty: true, gradedAt: true, status: true }
+    select: {
+      simulationId: true,
+      level: true,
+      finalScore: true,
+      rawScore: true,
+      penalty: true,
+      gradedAt: true,
+      startedAt: true,
+      finishedAt: true,
+      status: true,
+      _count: { select: { messages: { where: { role: "student" } } } }
+    }
   });
+  const certificationAttempts = previousAttempts.map(({ _count, ...attempt }) => ({
+    ...attempt,
+    studentMessageCount: _count.messages
+  }));
 
   if (!canStartLevel(previousAttempts, simulation.id, parsed.data.level)) {
     return NextResponse.json({ error: levelLockReason(parsed.data.level) }, { status: 403 });
   }
   if (parsed.data.level === 3 && isCertificationSimulation(simulation.id)) {
-    const cooldownUntil = certificationCooldownUntil(previousAttempts, simulation.id);
+    const cooldownUntil = certificationCooldownUntil(certificationAttempts, simulation.id);
     if (cooldownUntil) {
       return NextResponse.json(
         { error: `Повтор аттестационной попытки доступен после ${cooldownUntil.toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" })}.` },
@@ -77,63 +93,75 @@ export async function POST(request: NextRequest) {
       status: "active"
     }
   });
-  if (active && parsed.data.forceNew) {
-    // Пользователь явно начал заново: старую попытку оставляем в истории.
-    await prisma.attempt.update({
-      where: { id: active.id },
-      data: { status: "abandoned", finishedAt: new Date(), inFlight: false, inFlightAt: null }
-    });
-  } else if (active && active.promptVersion === promptVersion) {
+  const activeStudentMessageCount = active
+    ? await prisma.message.count({ where: { attemptId: active.id, role: "student" } })
+    : 0;
+  const action = planAttemptStart({
+    hasActive: Boolean(active),
+    forceNew: Boolean(parsed.data.forceNew),
+    activePromptVersion: active?.promptVersion,
+    currentPromptVersion: promptVersion,
+    studentMessageCount: activeStudentMessageCount
+  });
+
+  if (action === "resume" && active) {
     return NextResponse.json({ attemptId: active.id, resumed: true });
-  } else if (active) {
-    const studentMessageCount = await prisma.message.count({
-      where: { attemptId: active.id, role: "student" }
-    });
-    if (studentMessageCount === 0) {
-      // Старая попытка ещё не начата: обновляем сцену и первый ход под новый контент.
-      await prisma.$transaction([
-        prisma.message.deleteMany({ where: { attemptId: active.id } }),
-        prisma.message.createMany({
-          data: firstMessages(simulation).map((message) => ({ ...message, attemptId: active.id }))
-        }),
-        prisma.attempt.update({
-          where: { id: active.id },
-          data: { promptVersion, roleModel: llmConfig.roleModel, inFlight: false, inFlightAt: null }
-        })
-      ]);
-      return NextResponse.json({ attemptId: active.id, resumed: true });
-    }
-    // Если реплики уже были, старую попытку закрываем и начинаем новую.
-    await prisma.attempt.update({
-      where: { id: active.id },
-      data: { status: "abandoned", finishedAt: new Date(), inFlight: false, inFlightAt: null }
-    });
   }
 
-  const withinAttemptLimit = await takeRateLimit({
-    scope: "attempts",
-    key: student.id,
-    window: "day",
-    limit: appConfig.maxAttemptsPerDay
-  });
-  if (!withinAttemptLimit) {
-    return NextResponse.json({ error: "Достигнут дневной лимит: 15 новых попыток. Возвращайтесь завтра." }, { status: 429 });
+  const needsNewAttempt = action === "new";
+
+  if (needsNewAttempt) {
+    const withinAttemptLimit = await takeRateLimit({
+      scope: "attempts",
+      key: student.id,
+      window: "day",
+      limit: appConfig.maxAttemptsPerDay
+    });
+    if (!withinAttemptLimit) {
+      return NextResponse.json({ error: "Достигнут дневной лимит: 15 новых попыток. Возвращайтесь завтра." }, { status: 429 });
+    }
   }
 
-  const attempt = await prisma.attempt.create({
-    data: {
-      studentId: student.id,
-      simulationId: simulation.id,
-      sourceSimulationId: simulation.sourceId,
-      level: parsed.data.level,
-      isCertification: parsed.data.level === 3 && isCertificationSimulation(simulation.id),
-      promptVersion,
-      roleModel: llmConfig.roleModel,
-      messages: {
-        create: firstMessages(simulation)
-      }
-    }
-  });
+  if (active && !needsNewAttempt) {
+    // Старая попытка ещё не начата: обновляем сцену и первый ход под новый контент.
+    await prisma.$transaction([
+      prisma.message.deleteMany({ where: { attemptId: active.id } }),
+      prisma.message.createMany({
+        data: firstMessages(simulation).map((message) => ({ ...message, attemptId: active.id }))
+      }),
+      prisma.attempt.update({
+        where: { id: active.id },
+        data: { promptVersion, roleModel: llmConfig.roleModel, inFlight: false, inFlightAt: null }
+      })
+    ]);
+    return NextResponse.json({ attemptId: active.id, resumed: true });
+  }
 
+  const createData = {
+    studentId: student.id,
+    simulationId: simulation.id,
+    sourceSimulationId: simulation.sourceId,
+    level: parsed.data.level,
+    isCertification: parsed.data.level === 3 && isCertificationSimulation(simulation.id),
+    promptVersion,
+    roleModel: llmConfig.roleModel,
+    messages: {
+      create: firstMessages(simulation)
+    }
+  };
+
+  if (active && needsNewAttempt) {
+    // Пользователь начал заново или контент сменился после реплик: закрытие и создание атомарны.
+    const [created] = await prisma.$transaction([
+      prisma.attempt.update({
+        where: { id: active.id },
+        data: { status: "abandoned", finishedAt: new Date(), inFlight: false, inFlightAt: null }
+      }),
+      prisma.attempt.create({ data: createData })
+    ]);
+    return NextResponse.json({ attemptId: created.id, resumed: false }, { status: 201 });
+  }
+
+  const attempt = await prisma.attempt.create({ data: createData });
   return NextResponse.json({ attemptId: attempt.id, resumed: false }, { status: 201 });
 }

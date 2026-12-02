@@ -1,9 +1,10 @@
 import "server-only";
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import type { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { resolveClientIp } from "@/lib/client-ip";
 
 export const sessionCookieName = "nop_session";
 const sessionDays = 30;
@@ -13,11 +14,24 @@ export function hashOpaqueValue(value: string) {
 }
 
 export function getClientIp(request: NextRequest) {
-  return (
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip") ||
-    "unknown"
-  );
+  return resolveClientIp(request.headers, process.env.TRUST_PROXY === "true");
+}
+
+let warnedMissingIpSalt = false;
+
+export function hashIp(ip: string) {
+  const salt = process.env.IP_HASH_SALT?.trim();
+  if (!salt && process.env.NODE_ENV === "production" && !warnedMissingIpSalt) {
+    warnedMissingIpSalt = true;
+    console.warn("IP_HASH_SALT is not set; using an unsalted IP hash fallback.");
+  }
+  return createHmac("sha256", salt || "unsalted-ip-hash").update(ip).digest("hex");
+}
+
+export async function clearLoginFailures(input: { normalizedName: string; group: string }) {
+  await prisma.loginFailure.deleteMany({
+    where: { normalizedName: input.normalizedName, group: input.group }
+  });
 }
 
 export async function hashPin(pin: string) {

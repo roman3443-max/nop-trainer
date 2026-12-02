@@ -4,6 +4,7 @@ const frameAncestors = allowedFrameAncestors ? `frame-ancestors ${allowedFrameAn
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  typedRoutes: true,
   // content/ читается через fs в server components и route handlers;
   // без этого файла могут не попасть в serverless-трейс.
   outputFileTracingIncludes: {

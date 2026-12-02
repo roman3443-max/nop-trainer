@@ -184,9 +184,6 @@ const simulations = simulationIds.map((id) => {
     todos: []
   };
 
-  if (id === "С1") {
-    simulation.todos.push("В описании С1 есть конфликт про событие «Деталь»: «на 15-й минуте» и «к 6-й реплике НОП». В приложении используется счётчик реплик.");
-  }
   if (id === "С3") {
     simulation.todos.push("В С3 Наталья появляется только по запросу, поэтому UI должен поддерживать динамического говорящего по префиксу [Наталья].");
   }
@@ -220,7 +217,13 @@ mkdirSync(join(tempRoot, "simulations"), { recursive: true });
 
 try {
   writeFileSync(join(tempRoot, "legend.md"), `${publicLegend}\n`, "utf8");
-  writeFileSync(join(tempRoot, "grader.md"), `Ты — бот-разборщик${graderBase}`, "utf8");
+  const quoteRule = `
+
+ПРАВИЛА ЦИТИРОВАНИЯ В JSON:
+- В полях quote (scores, redFlags, strengths) цитируй ТОЛЬКО слова ученика — реплики, начинающиеся с «НОП:». Никогда не цитируй реплики персонажа.
+- Копируй один непрерывный дословный фрагмент из одной реплики НОП, без «...», «…», перефраза и склейки нескольких реплик.
+- Если дословной цитаты нет — score 0 и пустая quote.`;
+  writeFileSync(join(tempRoot, "grader.md"), `Ты — бот-разборщик ${graderBase}${quoteRule}`, "utf8");
   for (const simulation of simulations) {
     writeFileSync(join(tempRoot, "simulations", `${simulation.id}.json`), `${JSON.stringify(simulation, null, 2)}\n`, "utf8");
   }

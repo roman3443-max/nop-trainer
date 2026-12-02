@@ -37,6 +37,17 @@ describe("LLM cost accounting", () => {
     expect(providerForModel("sber/gigachat-3-pro")).toBe("sber");
     expect(providerForModel("yandex/gpt-pro-5.1")).toBe("yandex");
     expect(providerForModel("gpt-4.1")).toBe("openai");
+    expect(providerForModel("moonshot-v1-8k")).toBe("kimi");
+    expect(providerForModel("gpt://b1gXXXX/yandexgpt/latest")).toBe("yandex");
+  });
+
+  it("uses the actual grader model and provider for cost accounting", () => {
+    const result = {
+      model: "moonshot-v1-8k",
+      usage: { input_tokens: 1_000, output_tokens: 500 }
+    };
+    expect(providerForModel(result.model)).toBe("kimi");
+    expect(costForModel("gpt-4.1", result.usage)).toEqual({ microUsd: 6_000n, microRub: 0n });
   });
 
   it("allows price overrides from env without changing code", () => {

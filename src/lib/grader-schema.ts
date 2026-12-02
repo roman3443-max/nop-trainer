@@ -27,7 +27,10 @@ export function describeGraderSchema(simulation: Simulation) {
   "growth": [{ "text": "...", "lesson": "..." }],
   "rewrittenLine": { "original": "...", "improved": "..." },
   "hiddenFactors": { "revealed": ["..."], "missed": [{ "factor": "...", "question": "..." }] },
-  "recommendationNote": "..."
+  "recommendationNote": "...",
+  "provider": "openai | kimi | sber | yandex (необязательно)",
+  "model": "фактическая модель (необязательно)",
+  "usage": { "input_tokens": 0, "output_tokens": 0, "total_tokens": 0 }
 }
 В scores должно быть ровно ${simulation.criteria.length} элементов — по одному на каждый criterionId.`;
 }
@@ -97,7 +100,17 @@ export function buildGraderSchema(simulation: Simulation) {
           )
         })
         .strict(),
-      recommendationNote: z.string()
+      recommendationNote: z.string(),
+      provider: z.enum(["openai", "kimi", "sber", "yandex"]).optional(),
+      model: z.string().min(1).optional(),
+      usage: z
+        .object({
+          input_tokens: z.number().int().nonnegative().optional(),
+          output_tokens: z.number().int().nonnegative().optional(),
+          total_tokens: z.number().int().nonnegative().optional()
+        })
+        .strict()
+        .optional()
     })
     .strict();
 }

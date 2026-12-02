@@ -2,9 +2,10 @@ import { Prisma } from "@prisma/client";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import {
+  clearLoginFailures,
   createSession,
   getClientIp,
-  hashOpaqueValue,
+  hashIp,
   hashPin,
   recordLoginFailure,
   setSessionCookie,
@@ -27,7 +28,8 @@ export const runtime = "nodejs";
 const loginSchema = z.object({
   name: z.string().min(1).max(120),
   accessCode: z.string().min(1).max(120),
-  pin: z.string().min(4).max(32)
+  pin: z.string().min(4).max(32),
+  consent: z.literal(true)
 });
 
 type LoginStudent = {
@@ -52,14 +54,18 @@ async function issueSession(student: LoginStudent, created: boolean) {
 }
 
 export async function POST(request: NextRequest) {
-  const parsed = loginSchema.safeParse(await request.json().catch(() => null));
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object" || (body as { consent?: unknown }).consent !== true) {
+    return NextResponse.json({ error: "Нужно согласие на обработку данных." }, { status: 400 });
+  }
+  const parsed = loginSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Проверьте имя, код группы и PIN." }, { status: 400 });
   }
 
   const displayName = normalizeDisplayName(parsed.data.name);
   const normalizedName = normalizeStudentName(displayName);
-  const ipHash = hashOpaqueValue(getClientIp(request));
+  const ipHash = hashIp(getClientIp(request));
 
   // IP-лимит проверяем до кода группы: иначе неверный код можно перебирать бесконечно.
   if (await tooManyIpFailures(ipHash)) {
@@ -88,6 +94,7 @@ export async function POST(request: NextRequest) {
       await recordLoginFailure({ studentId: existing.id, normalizedName, group, ipHash });
       return NextResponse.json({ error: "Неверный PIN." }, { status: 401 });
     }
+    await clearLoginFailures({ normalizedName, group });
     return issueSession(existing, false);
   }
 
@@ -117,6 +124,7 @@ export async function POST(request: NextRequest) {
           await recordLoginFailure({ studentId: raced.id, normalizedName, group, ipHash });
           return NextResponse.json({ error: "Неверный PIN." }, { status: 401 });
         }
+        await clearLoginFailures({ normalizedName, group });
         return issueSession(raced, false);
       }
     }

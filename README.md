@@ -58,6 +58,8 @@ npm run dev
 ## Команды
 
 - `npm run generate:content` — пересобирает `content/` из `docs/trainer_nop.md`.
+
+Новые переменные окружения (значения не коммитятся): `TRUST_PROXY`, `IP_HASH_SALT`, `CHAT_API_KEY`, `CHAT_BASE_URL`, `CHAT_DEFAULT_HEADERS_JSON`, `CHAT_JSON_MODE`, `CHAT_STREAM_USAGE`, `PRIVACY_OPERATOR_NAME`, `PRIVACY_OPERATOR_CONTACT`, `PRIVACY_RETENTION_TEXT`, `PRIVACY_LLM_PROVIDER_TEXT`, `ADMIN_PASSWORD`.
 - `npm run test` — запускает vitest.
 - `npm run typecheck` — проверяет TypeScript без сборки.
 - `npm run check:leaks` — проверяет `.next/static` на скрытые маркеры после build.
@@ -76,7 +78,7 @@ npm run dev
 
 ## LLM: OpenAI, Kimi или RouterAI
 
-По умолчанию используется OpenAI Responses API. Для Kimi задайте `LLM_PROVIDER=kimi`, `KIMI_API_KEY` и модели Kimi в `ROLE_MODEL` / `GRADER_MODEL`; Kimi вызывается только с сервера через совместимый Chat Completions API. RouterAI подключается как OpenAI-совместимый `OPENAI_BASE_URL=https://routerai.ru/api/v1`; для российских моделей GigaChat данные остаются в дата-центрах РФ. Ключи ни при каких настройках не передаются в браузер.
+По умолчанию используется OpenAI Responses API. Для Kimi задайте `LLM_PROVIDER=kimi`, `KIMI_API_KEY` и модели Kimi в `ROLE_MODEL` / `GRADER_MODEL`; Kimi вызывается только с сервера через совместимый Chat Completions API. Для любого OpenAI-совместимого Chat Completions (YandexGPT, GigaChat, RouterAI, DeepSeek) задайте `LLM_PROVIDER=chat`, `CHAT_API_KEY`, `CHAT_BASE_URL`, при необходимости `CHAT_DEFAULT_HEADERS_JSON` и `CHAT_JSON_MODE`, а модели — в `ROLE_MODEL` / `GRADER_MODEL`. RouterAI можно подключить и через `LLM_PROVIDER=openai` с `OPENAI_BASE_URL=https://routerai.ru/api/v1`; для российских моделей GigaChat данные остаются в дата-центрах РФ. Ключи ни при каких настройках не передаются в браузер.
 
 Проверить выбранное подключение можно командой `npm run check:llm` после настройки `.env`.
 

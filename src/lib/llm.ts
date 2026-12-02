@@ -1,17 +1,22 @@
 import "server-only";
 
 import OpenAI from "openai";
+import { zodTextFormat } from "openai/helpers/zod";
+import type { ZodTypeAny } from "zod";
+import { parseHeadersJson, resolveChatJsonMode, resolveProviderName, type LlmProviderName } from "@/lib/llm-env";
 
-export type LlmProvider = "openai" | "kimi";
+export type LlmProvider = LlmProviderName;
 
 let openAiClient: OpenAI | undefined;
 let kimiClient: OpenAI | undefined;
-const provider = process.env.LLM_PROVIDER === "kimi" ? "kimi" : "openai";
+let chatClient: OpenAI | undefined;
+const provider = resolveProviderName(process.env as { LLM_PROVIDER?: string });
 
 export const llmConfig = {
   provider: provider as LlmProvider,
-  roleModel: process.env.ROLE_MODEL || (provider === "kimi" ? "kimi-k2.5" : "gpt-4.1"),
-  graderModel: process.env.GRADER_MODEL || (provider === "kimi" ? "kimi-k2.5" : "gpt-4.1")
+  roleModel: process.env.ROLE_MODEL || (provider === "openai" ? "gpt-4.1" : provider === "kimi" ? "kimi-k2.5" : ""),
+  graderModel: process.env.GRADER_MODEL || (provider === "openai" ? "gpt-4.1" : provider === "kimi" ? "kimi-k2.5" : ""),
+  chatJsonMode: resolveChatJsonMode(process.env.CHAT_JSON_MODE)
 };
 
 export function getOpenAIClient() {
@@ -34,14 +39,31 @@ export function getKimiClient() {
   return kimiClient;
 }
 
+export function getChatClient() {
+  if (!chatClient) {
+    chatClient = new OpenAI({
+      apiKey: process.env.CHAT_API_KEY,
+      baseURL: process.env.CHAT_BASE_URL || undefined,
+      defaultHeaders: parseHeadersJson(process.env.CHAT_DEFAULT_HEADERS_JSON)
+    });
+  }
+  return chatClient;
+}
+
 export function hasLlmKey() {
-  return llmConfig.provider === "kimi" ? Boolean(process.env.KIMI_API_KEY?.trim()) : Boolean(process.env.OPENAI_API_KEY?.trim());
+  if (llmConfig.provider === "kimi") return Boolean(process.env.KIMI_API_KEY?.trim());
+  if (llmConfig.provider === "chat") return Boolean(process.env.CHAT_API_KEY?.trim());
+  return Boolean(process.env.OPENAI_API_KEY?.trim());
 }
 
 export function getMissingLlmKeyMessage() {
-  return llmConfig.provider === "kimi"
-    ? "KIMI_API_KEY не задан в .env. Добавьте ключ Kimi и перезапустите сервер."
-    : "OPENAI_API_KEY не задан в .env. Добавьте ключ и перезапустите сервер.";
+  if (llmConfig.provider === "kimi") {
+    return "KIMI_API_KEY не задан в .env. Добавьте ключ Kimi и перезапустите сервер.";
+  }
+  if (llmConfig.provider === "chat") {
+    return "CHAT_API_KEY не задан в .env. Добавьте ключ провайдера Chat Completions и перезапустите сервер.";
+  }
+  return "OPENAI_API_KEY не задан в .env. Добавьте ключ и перезапустите сервер.";
 }
 
 export function getLlmErrorCode(error: unknown, fallback: string) {
@@ -75,14 +97,12 @@ export function getLlmUserMessage(error: unknown, fallback: string) {
     return "OpenAI не принимает запросы с текущего региона сервера. Локально повтор не поможет: используйте развёрнутую версию с сервером в поддерживаемом регионе.";
   }
   if (text.includes("expired_secret_key") || text.includes("api key has expired") || text.includes("expired api key")) {
-    return llmConfig.provider === "kimi"
-      ? "Срок действия ключа Kimi истёк. Создайте новый ключ, обновите KIMI_API_KEY в .env и перезапустите сервер."
-      : "Срок действия ключа LLM истёк. Создайте новый ключ, обновите OPENAI_API_KEY в .env и перезапустите сервер.";
+    const keyName = llmConfig.provider === "kimi" ? "KIMI_API_KEY" : llmConfig.provider === "chat" ? "CHAT_API_KEY" : "OPENAI_API_KEY";
+    return `Срок действия ключа LLM истёк. Создайте новый ключ, обновите ${keyName} в .env и перезапустите сервер.`;
   }
   if (text.includes("incorrect api key") || text.includes("invalid_api_key")) {
-    return llmConfig.provider === "kimi"
-      ? "Ключ Kimi недействителен или отозван. Проверьте KIMI_API_KEY на сервере."
-      : "Ключ OpenAI недействителен или отозван. Проверьте OPENAI_API_KEY на сервере.";
+    const keyName = llmConfig.provider === "kimi" ? "KIMI_API_KEY" : llmConfig.provider === "chat" ? "CHAT_API_KEY" : "OPENAI_API_KEY";
+    return `Ключ LLM недействителен или отозван. Проверьте ${keyName} на сервере.`;
   }
   if (text.includes("exceeded_current_quota_error") || text.includes("insufficient balance")) {
     return llmConfig.provider === "kimi"
@@ -121,13 +141,15 @@ export async function createRoleStream(input: { instructions: string; prompt: st
     })();
   }
 
-  const stream = await getKimiClient().chat.completions.create(
+  const client = llmConfig.provider === "kimi" ? getKimiClient() : getChatClient();
+  const streamOptions = process.env.CHAT_STREAM_USAGE !== "false" ? { include_usage: true } : undefined;
+  const stream = await client.chat.completions.create(
     {
       model: llmConfig.roleModel,
       messages: [{ role: "system", content: input.instructions }, { role: "user", content: input.prompt }],
       max_tokens: input.maxOutputTokens,
       stream: true,
-      stream_options: { include_usage: true }
+      ...(streamOptions ? { stream_options: streamOptions } : {})
     },
     { timeout: 45_000 }
   );
@@ -142,14 +164,26 @@ export async function createRoleStream(input: { instructions: string; prompt: st
   })();
 }
 
-export async function createKimiGraderResponse(input: { instructions: string; prompt: string; maxOutputTokens: number }) {
-  const response = await getKimiClient().chat.completions.create(
+export async function createChatGraderResponse(input: {
+  instructions: string;
+  prompt: string;
+  maxOutputTokens: number;
+  jsonSchema?: ZodTypeAny;
+}) {
+  const client = llmConfig.provider === "kimi" ? getKimiClient() : getChatClient();
+  const responseFormat =
+    llmConfig.chatJsonMode === "json_schema" && input.jsonSchema
+      ? zodTextFormat(input.jsonSchema, "grader_result")
+      : llmConfig.chatJsonMode === "json_object"
+        ? { type: "json_object" as const }
+        : undefined;
+  const response = await client.chat.completions.create(
     {
       model: llmConfig.graderModel,
       messages: [{ role: "system", content: input.instructions }, { role: "user", content: input.prompt }],
       max_tokens: input.maxOutputTokens,
       temperature: 0.2,
-      response_format: { type: "json_object" }
+      ...(responseFormat ? { response_format: responseFormat as never } : {})
     },
     { timeout: 25_000 }
   );
@@ -160,3 +194,5 @@ export async function createKimiGraderResponse(input: { instructions: string; pr
     usage: normalizeUsage(response.usage)
   };
 }
+
+export const createKimiGraderResponse = createChatGraderResponse;
