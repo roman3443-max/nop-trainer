@@ -9,10 +9,9 @@ import { toPublicGrade } from "@/lib/grade-visibility";
 import { checkAndScoreGrade } from "@/lib/grading";
 import { buildGraderSchema, describeGraderSchema } from "@/lib/grader-schema";
 import { createKimiGraderResponse, getLlmErrorCode, getLlmUserMessage, getMissingLlmKeyMessage, getOpenAIClient, hasLlmKey, llmConfig } from "@/lib/llm";
-import { costForModel, estimateTokens, providerForModel } from "@/lib/llm-cost";
+import { costForModel, effectiveUsageFor, providerForModel } from "@/lib/llm-cost";
 import { hasDailyTokenBudget, takeRateLimit } from "@/lib/rate-limit";
 import { earnedBadgeIds } from "@/lib/achievements";
-import { promptVersionFor } from "@/lib/prompt-version";
 import { sanitizeForTranscript } from "@/lib/prompt-safety";
 
 export const runtime = "nodejs";
@@ -20,6 +19,22 @@ export const maxDuration = 60;
 
 const inFlightStaleMs = 2 * 60 * 1000;
 const graderTimeoutMs = 25_000;
+
+type GraderUsage = { input_tokens?: number; output_tokens?: number; total_tokens?: number };
+
+class GraderParseError extends Error {
+  usage: GraderUsage;
+  usageSource: "provider" | "estimated";
+  model: string;
+
+  constructor(message: string, usage: GraderUsage, usageSource: "provider" | "estimated", model: string) {
+    super(message);
+    this.name = "GraderParseError";
+    this.usage = usage;
+    this.usageSource = usageSource;
+    this.model = model;
+  }
+}
 
 type Props = {
   params: Promise<{ attemptId: string }>;
@@ -91,24 +106,27 @@ ${input.transcript}
   if (llmConfig.provider === "kimi") {
     const response = await createKimiGraderResponse({ instructions, prompt, maxOutputTokens: appConfig.graderMaxOutputTokens });
     if (!response.outputText) throw new Error("empty_grader_response");
-    const usage = response.usage;
-    const usageSource = usage ? "provider" : "estimated";
-    const estimatedInput = estimateTokens(`${instructions}\n${prompt}`);
-    const estimatedOutput = estimateTokens(response.outputText);
-    const effectiveUsage = usage ?? {
-      input_tokens: estimatedInput,
-      output_tokens: estimatedOutput,
-      total_tokens: estimatedInput + estimatedOutput
-    };
     const actualModel = response.model || llmConfig.graderModel;
+    const effective = effectiveUsageFor(response.usage, instructions, prompt, response.outputText);
+    let parsed;
+    try {
+      parsed = schema.parse(JSON.parse(response.outputText));
+    } catch (error) {
+      throw new GraderParseError(
+        error instanceof Error ? error.message : "grader_parse_failed",
+        effective.usage,
+        effective.usageSource,
+        actualModel
+      );
+    }
     return {
-      parsed: schema.parse(JSON.parse(response.outputText)),
+      parsed,
       modelInfo: {
         id: response.id,
         model: actualModel,
         provider: providerForModel(actualModel) ?? llmConfig.provider,
-        usage: effectiveUsage,
-        usageSource
+        usage: effective.usage,
+        usageSource: effective.usageSource
       }
     };
   }
@@ -136,25 +154,56 @@ ${input.transcript}
         total_tokens: response.usage.total_tokens
       }
     : null;
-  const usageSource = usage ? "provider" : "estimated";
-  const estimatedInput = estimateTokens(`${instructions}\n${prompt}`);
-  const estimatedOutput = estimateTokens(outputText);
-  const effectiveUsage = usage ?? {
-    input_tokens: estimatedInput,
-    output_tokens: estimatedOutput,
-    total_tokens: estimatedInput + estimatedOutput
-  };
   const actualModel = response.model || llmConfig.graderModel;
+  const effective = effectiveUsageFor(usage, instructions, prompt, outputText);
+  let parsed;
+  try {
+    parsed = schema.parse(JSON.parse(outputText));
+  } catch (error) {
+    throw new GraderParseError(
+      error instanceof Error ? error.message : "grader_parse_failed",
+      effective.usage,
+      effective.usageSource,
+      actualModel
+    );
+  }
   return {
-    parsed: schema.parse(JSON.parse(outputText)),
+    parsed,
     modelInfo: {
       id: response.id,
       model: actualModel,
       provider: providerForModel(actualModel) ?? llmConfig.provider,
-      usage: effectiveUsage,
-      usageSource
+      usage: effective.usage,
+      usageSource: effective.usageSource
     }
   };
+}
+
+async function recordGraderCall(input: {
+  attemptId: string;
+  usage: GraderUsage | null;
+  usageSource: string;
+  model: string;
+  durationMs: number;
+  error: string;
+}) {
+  const cost = costForModel(input.model, input.usage);
+  await prisma.llmCall.create({
+    data: {
+      attemptId: input.attemptId,
+      type: "grader",
+      provider: providerForModel(input.model) ?? llmConfig.provider,
+      model: input.model,
+      durationMs: input.durationMs,
+      promptTokens: input.usage?.input_tokens ?? null,
+      outputTokens: input.usage?.output_tokens ?? null,
+      totalTokens: input.usage?.total_tokens ?? null,
+      costMicroUsd: cost.microUsd,
+      costRubMicro: cost.microRub,
+      usageSource: input.usageSource,
+      error: input.error
+    }
+  });
 }
 
 export async function POST(request: NextRequest, { params }: Props) {
@@ -222,14 +271,27 @@ export async function POST(request: NextRequest, { params }: Props) {
     return NextResponse.json({ error: "Разбор уже выполняется." }, { status: 409 });
   }
 
+  let recordedLastCall = false;
   try {
     for (let tryIndex = 0; tryIndex < 2; tryIndex += 1) {
+      recordedLastCall = false;
       let result: Awaited<ReturnType<typeof callGrader>>;
       try {
         result = await callGrader({ simulation, level: attempt.level, transcript });
       } catch (error) {
         lastError = getLlmErrorCode(error, "grading_failed");
         userError = getLlmUserMessage(error, userError);
+        if (error instanceof GraderParseError) {
+          await recordGraderCall({
+            attemptId: attempt.id,
+            usage: error.usage,
+            usageSource: error.usageSource,
+            model: error.model,
+            durationMs: Date.now() - startedAt,
+            error: lastError
+          });
+          recordedLastCall = true;
+        }
         continue;
       }
 
@@ -243,6 +305,15 @@ export async function POST(request: NextRequest, { params }: Props) {
       } catch (error) {
         lastError = getLlmErrorCode(error, "grading_schema_failed");
         userError = getLlmUserMessage(error, userError);
+        await recordGraderCall({
+          attemptId: attempt.id,
+          usage: result.modelInfo.usage,
+          usageSource: result.modelInfo.usageSource,
+          model: result.modelInfo.model,
+          durationMs: Date.now() - startedAt,
+          error: lastError
+        });
+        recordedLastCall = true;
         continue;
       }
 
@@ -288,7 +359,6 @@ export async function POST(request: NextRequest, { params }: Props) {
               finalScore: checked.finalScore,
               band: checked.band,
               graderModel: llmConfig.graderModel,
-              promptVersion: promptVersionFor(simulation),
               inFlight: false,
               inFlightAt: null
             }
@@ -319,23 +389,30 @@ export async function POST(request: NextRequest, { params }: Props) {
       return NextResponse.json({ grade: publicGrade });
     }
 
-    await prisma.$transaction([
-      prisma.attempt.update({
+    if (recordedLastCall) {
+      await prisma.attempt.update({
         where: { id: attempt.id },
         data: { status: "grading_failed", inFlight: false, inFlightAt: null }
-      }),
-      prisma.llmCall.create({
-        data: {
-          attemptId: attempt.id,
-          type: "grader",
-          provider: providerForModel(llmConfig.graderModel) ?? llmConfig.provider,
-          model: llmConfig.graderModel,
-          usageSource: "error",
-          durationMs: Date.now() - startedAt,
-          error: lastError
-        }
-      })
-    ]);
+      });
+    } else {
+      await prisma.$transaction([
+        prisma.attempt.update({
+          where: { id: attempt.id },
+          data: { status: "grading_failed", inFlight: false, inFlightAt: null }
+        }),
+        prisma.llmCall.create({
+          data: {
+            attemptId: attempt.id,
+            type: "grader",
+            provider: providerForModel(llmConfig.graderModel) ?? llmConfig.provider,
+            model: llmConfig.graderModel,
+            usageSource: "error",
+            durationMs: Date.now() - startedAt,
+            error: lastError
+          }
+        })
+      ]);
+    }
     return NextResponse.json({ error: userError }, { status: 502 });
   } finally {
     await releaseAttempt(attempt.id, lockAt);

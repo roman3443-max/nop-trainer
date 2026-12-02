@@ -83,6 +83,23 @@ export function estimateTokens(text: string) {
   return Math.max(1, Math.ceil(text.length / 3));
 }
 
+export function effectiveUsageFor(
+  usage: { input_tokens?: number; output_tokens?: number; total_tokens?: number } | null | undefined,
+  instructions: string,
+  prompt: string,
+  outputText: string
+) {
+  if (usage) {
+    return { usage, usageSource: "provider" as const };
+  }
+  const input_tokens = estimateTokens(`${instructions}\n${prompt}`);
+  const output_tokens = estimateTokens(outputText);
+  return {
+    usage: { input_tokens, output_tokens, total_tokens: input_tokens + output_tokens },
+    usageSource: "estimated" as const
+  };
+}
+
 export type ModelCost = {
   microUsd: bigint;
   microRub: bigint;

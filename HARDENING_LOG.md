@@ -84,7 +84,7 @@ npx tsc --noEmit   # exit 0
 npm test           # 12 files, 55 tests passed
 ```
 
-## Step 1.5 — фактический provider/model/usage разборщика
+## Step 1.5a — фактический provider/model/usage разборщика
 
 - В JSON-схему разборщика добавлены необязательные `provider`, `model`, `usage`.
 - `callGrader` возвращает фактический `response.model` и `providerForModel`.
@@ -98,6 +98,23 @@ npm test           # 12 files, 55 tests passed
 npx tsc --noEmit   # exit 0
 npm test           # 12 files, 57 tests passed
 ```
+
+## Step 1.5 — токены при ошибке схемы и promptVersion
+
+- `effectiveUsageFor` вынесен в `src/lib/llm-cost.ts`; provider usage или оценка по длине.
+- `GraderParseError` хранит usage/usageSource/model; `callGrader` оборачивает `JSON.parse` и `schema.parse`.
+- При ошибке парсинга/zod создаётся `LlmCall` с токенами, стоимостью и `error`; последняя запись ошибки не дублируется.
+- Успешный разбор больше не перезаписывает `promptVersion` (остаётся версия старта попытки).
+- `promptVersionFor` удалён из grade route.
+- 2 теста `tests/grader-usage.test.ts`.
+
+Проверки:
+
+```text
+npx tsc --noEmit   # exit 0
+npm test           # 13 files, 60 tests passed
+```
+
 
 ## Step 1.6 — защита роли персонажа
 
