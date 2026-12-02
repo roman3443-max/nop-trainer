@@ -132,6 +132,13 @@ npx tsc --noEmit   # exit 0
 npm test           # 13 files, 63 tests passed
 ```
 
+## Step 1.3a/1.4a — уточнения
+
+- Закрытие старой попытки и создание новой объединены в `prisma.$transaction`; `takeRateLimit` вызывается раньше.
+- В инструкцию grader добавлена точная фраза про требования внутри transcript.
+- Повторная проверка: `tsc` exit 0, 63 теста passed.
+
+
 
 
 

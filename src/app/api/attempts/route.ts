@@ -128,14 +128,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ attemptId: active.id, resumed: true });
   }
 
-  if (active && needsNewAttempt) {
-    // Пользователь начал заново или контент сменился после реплик: старую попытку оставляем в истории.
-    await prisma.attempt.update({
-      where: { id: active.id },
-      data: { status: "abandoned", finishedAt: new Date(), inFlight: false, inFlightAt: null }
-    });
-  }
-
   if (!active) {
     const withinAttemptLimit = await takeRateLimit({
       scope: "attempts",
@@ -148,20 +140,31 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const attempt = await prisma.attempt.create({
-    data: {
-      studentId: student.id,
-      simulationId: simulation.id,
-      sourceSimulationId: simulation.sourceId,
-      level: parsed.data.level,
-      isCertification: parsed.data.level === 3 && isCertificationSimulation(simulation.id),
-      promptVersion,
-      roleModel: llmConfig.roleModel,
-      messages: {
-        create: firstMessages(simulation)
-      }
+  const createData = {
+    studentId: student.id,
+    simulationId: simulation.id,
+    sourceSimulationId: simulation.sourceId,
+    level: parsed.data.level,
+    isCertification: parsed.data.level === 3 && isCertificationSimulation(simulation.id),
+    promptVersion,
+    roleModel: llmConfig.roleModel,
+    messages: {
+      create: firstMessages(simulation)
     }
-  });
+  };
 
+  if (active && needsNewAttempt) {
+    // Пользователь начал заново или контент сменился после реплик: закрытие и создание атомарны.
+    const [created] = await prisma.$transaction([
+      prisma.attempt.update({
+        where: { id: active.id },
+        data: { status: "abandoned", finishedAt: new Date(), inFlight: false, inFlightAt: null }
+      }),
+      prisma.attempt.create({ data: createData })
+    ]);
+    return NextResponse.json({ attemptId: created.id, resumed: false }, { status: 201 });
+  }
+
+  const attempt = await prisma.attempt.create({ data: createData });
   return NextResponse.json({ attemptId: attempt.id, resumed: false }, { status: 201 });
 }
