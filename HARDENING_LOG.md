@@ -84,6 +84,22 @@ npx tsc --noEmit   # exit 0
 npm test           # 12 files, 55 tests passed
 ```
 
+## Step 1.5 — фактический provider/model/usage разборщика
+
+- В JSON-схему разборщика добавлены необязательные `provider`, `model`, `usage`.
+- `callGrader` возвращает фактический `response.model` и `providerForModel`.
+- `LlmCall` пишет фактический `provider`, `model` и usage из API; `costForModel` считает по фактической модели.
+- Для Kimi/Moonshot добавлено распознавание `moonshot-` в `providerForModel`.
+- Добавлены тесты схемы и cost accounting.
+
+Проверки:
+
+```text
+npx tsc --noEmit   # exit 0
+npm test           # 12 files, 57 tests passed
+```
+
+
 
 
 

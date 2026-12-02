@@ -60,7 +60,7 @@ export function providerForModel(model: string) {
   if (model.startsWith("sber/")) return "sber";
   if (model.startsWith("yandex/")) return "yandex";
   if (model.startsWith("gpt") || model.startsWith("openai/")) return "openai";
-  if (model.startsWith("kimi")) return "kimi";
+  if (model.startsWith("kimi") || model.startsWith("moonshot-")) return "kimi";
   return null;
 }
 

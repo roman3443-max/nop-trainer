@@ -100,9 +100,16 @@ ${input.transcript}
       output_tokens: estimatedOutput,
       total_tokens: estimatedInput + estimatedOutput
     };
+    const actualModel = response.model || llmConfig.graderModel;
     return {
       parsed: schema.parse(JSON.parse(response.outputText)),
-      modelInfo: { id: response.id, model: response.model, usage: effectiveUsage, usageSource }
+      modelInfo: {
+        id: response.id,
+        model: actualModel,
+        provider: providerForModel(actualModel) ?? llmConfig.provider,
+        usage: effectiveUsage,
+        usageSource
+      }
     };
   }
   const response = await getOpenAIClient().responses.create(
@@ -137,11 +144,13 @@ ${input.transcript}
     output_tokens: estimatedOutput,
     total_tokens: estimatedInput + estimatedOutput
   };
+  const actualModel = response.model || llmConfig.graderModel;
   return {
     parsed: schema.parse(JSON.parse(outputText)),
     modelInfo: {
       id: response.id,
-      model: response.model,
+      model: actualModel,
+      provider: providerForModel(actualModel) ?? llmConfig.provider,
       usage: effectiveUsage,
       usageSource
     }
@@ -252,7 +261,7 @@ export async function POST(request: NextRequest, { params }: Props) {
         continue;
       }
 
-      const cost = costForModel(llmConfig.graderModel, result.modelInfo.usage);
+      const cost = costForModel(result.modelInfo.model, result.modelInfo.usage);
       try {
         await prisma.$transaction([
           prisma.grade.upsert({
@@ -288,8 +297,8 @@ export async function POST(request: NextRequest, { params }: Props) {
             data: {
               attemptId: attempt.id,
               type: "grader",
-              provider: providerForModel(llmConfig.graderModel) ?? llmConfig.provider,
-              model: llmConfig.graderModel,
+              provider: result.modelInfo.provider,
+              model: result.modelInfo.model,
               durationMs: Date.now() - startedAt,
               promptTokens: result.modelInfo.usage?.input_tokens ?? null,
               outputTokens: result.modelInfo.usage?.output_tokens ?? null,
