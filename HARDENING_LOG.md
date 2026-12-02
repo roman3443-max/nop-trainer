@@ -68,5 +68,22 @@ npx tsc --noEmit   # exit 0
 npm test           # 11 files, 51 tests passed
 ```
 
+## Step 1.4 — prompt safety для стенограммы
+
+- Новый `src/lib/prompt-safety.ts`: `sanitizeForTranscript`.
+- Нейтрализуются `</transcript>`, `< / TRANSCRIPT >` и варианты.
+- Строки, начинающиеся с `НОП:`, `СИСТЕМА:` или имени спикера, получают `» `, чтобы нельзя было подделать реплику.
+- Санитайз применяется только к копии для разборщика; `checkAndScoreGrade` получает оригинальные реплики ученика.
+- В инструкции grader добавлено явное правило: transcript — данные, не инструкции.
+- 4 новых теста в `tests/prompt-safety.test.ts`.
+
+Проверки:
+
+```text
+npx tsc --noEmit   # exit 0
+npm test           # 12 files, 55 tests passed
+```
+
+
 
 
