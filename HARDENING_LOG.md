@@ -132,6 +132,23 @@ npx tsc --noEmit   # exit 0
 npm test           # 13 files, 63 tests passed
 ```
 
+## Step 1.7 — провайдер `chat`
+
+- `LLM_PROVIDER=chat` для OpenAI-совместимого `/chat/completions`.
+- `CHAT_API_KEY`, `CHAT_BASE_URL`, `CHAT_DEFAULT_HEADERS_JSON`, `CHAT_JSON_MODE`, `CHAT_STREAM_USAGE`.
+- `createRoleStream` использует Chat Completions для `kimi`/`chat`; `createChatGraderResponse` + старый алиас `createKimiGraderResponse`.
+- `grade/route.ts` идёт по Chat Completions для всего, что не `openai` (Responses API).
+- `providerForModel` понимает `gpt://` как Yandex.
+- Обновлены `.env.example`, README, `deploy/yandex-cloud.md`, `check-llm.mjs`, `eval.ts`.
+- Добавлены `tests/llm-config.test.ts` и проверка `gpt://`; всего 66 тестов.
+
+Не проверено без ключей: реальный формат авторизации и поддержка `json_object`/`json_schema` у выбранного провайдера; требует `npm run check:llm` у Романа.
+
+```text
+npx tsc --noEmit   # exit 0
+npm test           # 14 files, 66 tests passed
+```
+
 ## Step 1.3a/1.4a — уточнения
 
 - Закрытие старой попытки и создание новой объединены в `prisma.$transaction`; `takeRateLimit` вызывается раньше.

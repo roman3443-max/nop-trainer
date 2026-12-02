@@ -48,12 +48,18 @@ Serverless Containers тоже возможны, но сначала прове�
 API:
 
 ```env
-LLM_PROVIDER=openai
-OPENAI_BASE_URL=https://routerai.ru/api/v1
-OPENAI_API_KEY=<ключ RouterAI>
+LLM_PROVIDER=chat
+CHAT_BASE_URL=https://routerai.ru/api/v1
+CHAT_API_KEY=<ключ RouterAI>
+CHAT_JSON_MODE=json_object
 ROLE_MODEL=sber/gigachat-3-pro
 GRADER_MODEL=sber/gigachat-3.5-ultra
 ```
+
+`LLM_PROVIDER=chat` — универсальный OpenAI-совместимый Chat Completions; для
+другого провайдера задайте его `CHAT_BASE_URL` и заголовки через
+`CHAT_DEFAULT_HEADERS_JSON`. Формат авторизации и поддержку `json_object` /
+`json_schema` проверяйте командой `npm run check:llm`.
 
 Проверка:
 

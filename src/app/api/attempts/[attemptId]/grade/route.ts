@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { toPublicGrade } from "@/lib/grade-visibility";
 import { checkAndScoreGrade } from "@/lib/grading";
 import { buildGraderSchema, describeGraderSchema } from "@/lib/grader-schema";
-import { createKimiGraderResponse, getLlmErrorCode, getLlmUserMessage, getMissingLlmKeyMessage, getOpenAIClient, hasLlmKey, llmConfig } from "@/lib/llm";
+import { createChatGraderResponse, getLlmErrorCode, getLlmUserMessage, getMissingLlmKeyMessage, getOpenAIClient, hasLlmKey, llmConfig } from "@/lib/llm";
 import { costForModel, effectiveUsageFor, providerForModel } from "@/lib/llm-cost";
 import { hasDailyTokenBudget, takeRateLimit } from "@/lib/rate-limit";
 import { earnedBadgeIds } from "@/lib/achievements";
@@ -103,8 +103,13 @@ ${describeGraderSchema(input.simulation)}
 <transcript>
 ${input.transcript}
 </transcript>`;
-  if (llmConfig.provider === "kimi") {
-    const response = await createKimiGraderResponse({ instructions, prompt, maxOutputTokens: appConfig.graderMaxOutputTokens });
+  if (llmConfig.provider !== "openai") {
+    const response = await createChatGraderResponse({
+      instructions,
+      prompt,
+      maxOutputTokens: appConfig.graderMaxOutputTokens,
+      jsonSchema: schema
+    });
     if (!response.outputText) throw new Error("empty_grader_response");
     const actualModel = response.model || llmConfig.graderModel;
     const effective = effectiveUsageFor(response.usage, instructions, prompt, response.outputText);
