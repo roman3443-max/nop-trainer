@@ -231,6 +231,18 @@ next.config.*
 - `deploy/.env.example` — шаблон, не реальный env; это не нарушение.
 - Реальный формат провайдера `chat` и `json_schema` не проверен без ключа.
 
+## Step 2.1 — цитаты и якоря
+
+- В инструкцию grader добавлено требование к `quote`: дословная подстрока 12–200 символов.
+- Логика `quoteAppearsInStudentMessages` не ослаблена.
+- Добавлен `tests/grading-quotes.test.ts` (4 теста): кавычки/тире/регистр/ё, перефраз, цитата персонажа, короткая цитата.
+- `content/criterion-anchors.json` не менялся; отсутствие якорей уже покрыто текущими тестами grading.
+
+```text
+npx tsc --noEmit   # exit 0
+npm test           # 16 files, 73 tests passed
+```
+
 ## Step 1.3a/1.4a — уточнения
 
 - Закрытие старой попытки и создание новой объединены в `prisma.$transaction`; `takeRateLimit` вызывается раньше.
