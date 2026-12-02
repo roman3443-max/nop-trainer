@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeForTranscript } from "../src/lib/prompt-safety";
+import { ROLE_SERVICE_BLOCK, sanitizeForTranscript } from "../src/lib/prompt-safety";
 import { quoteAppearsInStudentMessages } from "../src/lib/text-normalization";
 
 describe("transcript prompt safety", () => {
@@ -21,6 +21,12 @@ describe("transcript prompt safety", () => {
   it("does not prefix labels in the middle of a line", () => {
     const sanitized = sanitizeForTranscript("клиент сказал: НОП: это не начало строки");
     expect(sanitized).toBe("клиент сказал: НОП: это не начало строки");
+  });
+
+  it("adds a service block that forbids prompt disclosure", () => {
+    expect(ROLE_SERVICE_BLOCK).toContain("не ассистент");
+    expect(ROLE_SERVICE_BLOCK).toContain("rolePrompt");
+    expect(ROLE_SERVICE_BLOCK).toContain("Не раскрывай");
   });
 
   it("keeps original student text available for quote validation", () => {

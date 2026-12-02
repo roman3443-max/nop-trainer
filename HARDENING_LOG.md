@@ -99,6 +99,21 @@ npx tsc --noEmit   # exit 0
 npm test           # 12 files, 57 tests passed
 ```
 
+## Step 1.6 — защита роли персонажа
+
+- Добавлен `ROLE_SERVICE_BLOCK` в `src/lib/prompt-safety.ts`.
+- Блок добавляется к instructions в `messages/route.ts`; `simulation.rolePrompt` не изменяется.
+- Вход персонажа санитайзится: поддельные `НОП:`/`СИСТЕМА:`/имена спикеров получают `» `.
+- 1 новый тест; всего 58.
+
+Проверки:
+
+```text
+npx tsc --noEmit   # exit 0
+npm test           # 12 files, 58 tests passed
+```
+
+
 
 
 
