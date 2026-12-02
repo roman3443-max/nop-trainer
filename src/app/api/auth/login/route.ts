@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import {
@@ -7,6 +8,7 @@ import {
   hashPin,
   recordLoginFailure,
   setSessionCookie,
+  tooManyIpFailures,
   tooManyLoginFailures,
   verifyPin
 } from "@/lib/auth";
@@ -18,6 +20,7 @@ import {
   normalizeStudentName,
   resolveGroupByAccessCode
 } from "@/lib/identity";
+import { takeRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -27,6 +30,27 @@ const loginSchema = z.object({
   pin: z.string().min(4).max(32)
 });
 
+type LoginStudent = {
+  id: string;
+  displayName: string;
+  group: string;
+  onboardingSeenAt: Date | null;
+};
+
+async function issueSession(student: LoginStudent, created: boolean) {
+  const session = await createSession(student.id);
+  const response = NextResponse.json(
+    {
+      student: { id: student.id, displayName: student.displayName, group: student.group },
+      identityMode: getStudentIdentityMode(),
+      firstLogin: created || student.onboardingSeenAt === null
+    },
+    created ? { status: 201 } : undefined
+  );
+  setSessionCookie(response, session.token, session.expiresAt);
+  return response;
+}
+
 export async function POST(request: NextRequest) {
   const parsed = loginSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
@@ -35,22 +59,28 @@ export async function POST(request: NextRequest) {
 
   const displayName = normalizeDisplayName(parsed.data.name);
   const normalizedName = normalizeStudentName(displayName);
+  const ipHash = hashOpaqueValue(getClientIp(request));
+
+  // IP-лимит проверяем до кода группы: иначе неверный код можно перебирать бесконечно.
+  if (await tooManyIpFailures(ipHash)) {
+    return NextResponse.json({ error: "Слишком много попыток входа. Попробуйте позже." }, { status: 429 });
+  }
+
   const group = resolveGroupByAccessCode(parsed.data.accessCode);
   if (!group) {
+    await recordLoginFailure({ normalizedName, group: "unknown", ipHash });
     return NextResponse.json({ error: "Неверный код доступа группы." }, { status: 401 });
   }
   if (!isValidPin(parsed.data.pin)) {
     return NextResponse.json({ error: "PIN должен состоять из 4 цифр." }, { status: 400 });
   }
 
-  const ipHash = hashOpaqueValue(getClientIp(request));
   if (await tooManyLoginFailures({ normalizedName, group, ipHash })) {
     return NextResponse.json({ error: "Слишком много попыток входа. Попробуйте позже." }, { status: 429 });
   }
 
-  const existing = await prisma.student.findUnique({
-    where: { normalizedName_group: { normalizedName, group } }
-  });
+  const where = { normalizedName_group: { normalizedName, group } };
+  const existing = await prisma.student.findUnique({ where });
 
   if (existing) {
     const ok = await verifyPin(parsed.data.pin, existing.pinHash);
@@ -58,33 +88,38 @@ export async function POST(request: NextRequest) {
       await recordLoginFailure({ studentId: existing.id, normalizedName, group, ipHash });
       return NextResponse.json({ error: "Неверный PIN." }, { status: 401 });
     }
-    const session = await createSession(existing.id);
-    const response = NextResponse.json({
-      student: { id: existing.id, displayName: existing.displayName, group },
-      identityMode: getStudentIdentityMode(),
-      firstLogin: existing.onboardingSeenAt === null
-    });
-    setSessionCookie(response, session.token, session.expiresAt);
-    return response;
+    return issueSession(existing, false);
   }
 
-  const student = await prisma.student.create({
-    data: {
-      displayName,
-      normalizedName,
-      group,
-      pinHash: await hashPin(parsed.data.pin)
-    }
+  const withinSignupLimit = await takeRateLimit({
+    scope: "signups",
+    key: ipHash,
+    window: "day",
+    limit: 20
   });
-  const session = await createSession(student.id);
-  const response = NextResponse.json(
-    {
-      student: { id: student.id, displayName: student.displayName, group },
-      identityMode: getStudentIdentityMode(),
-      firstLogin: true
-    },
-    { status: 201 }
-  );
-  setSessionCookie(response, session.token, session.expiresAt);
-  return response;
+  if (!withinSignupLimit) {
+    return NextResponse.json({ error: "Слишком много новых учётных записей с этого адреса. Попробуйте позже." }, { status: 429 });
+  }
+
+  const pinHash = await hashPin(parsed.data.pin);
+  try {
+    const student = await prisma.student.create({
+      data: { displayName, normalizedName, group, pinHash }
+    });
+    return issueSession(student, true);
+  } catch (error) {
+    // Два первых входа с одним именем могут прийти одновременно.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const raced = await prisma.student.findUnique({ where });
+      if (raced) {
+        const ok = await verifyPin(parsed.data.pin, raced.pinHash);
+        if (!ok) {
+          await recordLoginFailure({ studentId: raced.id, normalizedName, group, ipHash });
+          return NextResponse.json({ error: "Неверный PIN." }, { status: 401 });
+        }
+        return issueSession(raced, false);
+      }
+    }
+    throw error;
+  }
 }

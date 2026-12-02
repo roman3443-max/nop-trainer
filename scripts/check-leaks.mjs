@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 const root = process.cwd();
 const staticDir = join(root, ".next", "static");
-const forbidden = ["СКРЫТО", "ВНУТРЕННИЕ ШКАЛЫ", "РАСКРЫТИЕ", "rolePrompt", "graderRubric"];
+const forbidden = ["СКРЫТО", "ВНУТРЕННИЕ ШКАЛЫ", "РАСКРЫТИЕ", "rolePrompt", "graderRubric", "Ключевые факты", "225 из 275"];
 
 if (!existsSync(staticDir)) {
   console.log("No .next/static directory yet; skipping bundle leak scan. Run next build for the full check.");

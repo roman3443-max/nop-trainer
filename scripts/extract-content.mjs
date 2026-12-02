@@ -1,16 +1,19 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const sourcePath = join(root, "docs", "trainer_nop.md");
 const source = readFileSync(sourcePath, "utf8").replace(/\r\n/g, "\n");
+const anchorsPath = join(root, "content", "criterion-anchors.json");
+const criterionAnchors = existsSync(anchorsPath) ? JSON.parse(readFileSync(anchorsPath, "utf8")) : {};
 
-const simulationIds = ["С0", "С1", "С2", "С3", "С4.1", "С4.2", "С5.1", "С5.2"];
+const simulationIds = ["С0", "С1", "С2", "С2.2", "С3", "С4.1", "С4.2", "С5.1", "С5.2"];
 const fileIds = {
   "С0": "c0",
   "С1": "c1",
   "С2": "c2",
+  "С2.2": "c2-2",
   "С3": "c3",
   "С4.1": "c4-1",
   "С4.2": "c4-2",
@@ -19,8 +22,9 @@ const fileIds = {
 };
 const speakers = {
   "С0": ["Артём Гусев"],
-  "С1": ["Сергей Викторович Лебедев"],
-  "С2": ["Сергей Викторович Лебедев"],
+  "С1": ["Денис Орлов"],
+  "С2": ["Артём Гусев"],
+  "С2.2": ["Артём Гусев"],
   "С3": ["Ольга Белова", "Наталья Ермакова"],
   "С4.1": ["Денис Орлов"],
   "С4.2": ["Максим Ким"],
@@ -61,7 +65,7 @@ function simulationSection(id) {
   return source.slice(start, end).trim();
 }
 
-function parseCriteria(section) {
+function parseCriteria(section, simulationId) {
   const block = mustMatch(
     section,
     /\*\*Критерии оценки \(0–2(?: каждый)?\)\.\*\*\n\n([\s\S]*?)\n\n\*\*Красные флаги/,
@@ -76,24 +80,35 @@ function parseCriteria(section) {
       const rich = body.match(/^\*\*(.*?)\*\*:?\s*(.*)$/);
       const title = rich ? rich[1].trim() : body.split(":")[0].trim();
       const description = rich ? rich[2].trim() : body.trim();
+      const id = `c${index + 1}`;
+      const anchors = criterionAnchors[simulationId]?.[id];
       return {
-        id: `c${index + 1}`,
+        id,
         title,
         text: body,
         score0: "0 — не сделано или сделано вредно.",
         score1: "1 — частично, общими словами или поздно.",
-        score2: description ? `2 — ${description}` : "2 — сделано явно, конкретно и вовремя."
+        score2: description ? `2 — ${description}` : "2 — сделано явно, конкретно и вовремя.",
+        ...(Array.isArray(anchors) && anchors.length ? { score2Anchors: anchors } : {})
       };
     });
 }
 
-function parseRedFlags(section) {
+function parseRedFlags(section, simulationId) {
   const text = mustMatch(section, /\*\*Красные флаги \(−2\):\*\*\s*(.*?)\n\n\*\*Промпт/s, "red flags")[1].trim();
   return text
     .split(";")
     .map((item) => item.trim().replace(/\.$/, ""))
     .filter(Boolean)
-    .map((text, index) => ({ id: `f${index + 1}`, text }));
+    .map((text, index) => {
+      const id = `f${index + 1}`;
+      const anchors = criterionAnchors[simulationId]?.flags?.[id];
+      return {
+        id,
+        text,
+        ...(Array.isArray(anchors) && anchors.length ? { anchors } : {})
+      };
+    });
 }
 
 function parseRolePrompt(section) {
@@ -139,19 +154,19 @@ function parseGraderRubrics() {
 }
 
 const teamTable = between(source, "**Команда**\n\n", "\n\n**Ключевые факты кейса", "team table");
-const legend = between(source, "### 1.1. Сквозная легенда\n\n", "\n\n### 1.2. Таблица симуляций", "legend");
+const fullLegend = between(source, "### 1.1. Сквозная легенда\n\n", "\n\n### 1.2. Таблица симуляций", "legend");
+const hiddenLegendMarker = "**Ключевые факты кейса";
+const hiddenLegendIndex = fullLegend.indexOf(hiddenLegendMarker);
+if (hiddenLegendIndex === -1) {
+  throw new Error("Could not split public and hidden parts of the legend");
+}
+// data room остаётся только в docs/trainer_nop.md и server-only content;
+// в content/legend.md кладём только публичную часть.
+const publicLegend = fullLegend.slice(0, hiddenLegendIndex).trim();
 const graderBase = `${between(source, "Ты — бот-разборщик", "\n\nРУБРИКИ:", "grader base")}\n\nОтвет строго по JSON-схеме.`;
 const rubrics = parseGraderRubrics();
 
-const contentRoot = join(root, "content");
-rmSync(contentRoot, { force: true, recursive: true });
-mkdirSync(join(contentRoot, "simulations"), { recursive: true });
-
-writeFileSync(join(contentRoot, "legend.md"), legend, "utf8");
-writeFileSync(join(contentRoot, "grader.md"), `Ты — бот-разборщик${graderBase}`, "utf8");
-
-const index = [];
-for (const id of simulationIds) {
+const simulations = simulationIds.map((id) => {
   const section = simulationSection(id);
   const simulation = {
     id: fileIds[id],
@@ -163,8 +178,8 @@ for (const id of simulationIds) {
     firstLine: parseFirstLine(section),
     speakers: speakers[id],
     rolePrompt: parseRolePrompt(section),
-    criteria: parseCriteria(section),
-    redFlags: parseRedFlags(section),
+    criteria: parseCriteria(section, fileIds[id]),
+    redFlags: parseRedFlags(section, fileIds[id]),
     graderRubric: rubrics[id],
     todos: []
   };
@@ -175,18 +190,17 @@ for (const id of simulationIds) {
   if (id === "С3") {
     simulation.todos.push("В С3 Наталья появляется только по запросу, поэтому UI должен поддерживать динамического говорящего по префиксу [Наталья].");
   }
+  return simulation;
+});
 
-  const fileName = `${simulation.id}.json`;
-  writeFileSync(join(contentRoot, "simulations", fileName), `${JSON.stringify(simulation, null, 2)}\n`, "utf8");
-  index.push({
-    id: simulation.id,
-    sourceId: id,
-    title: simulation.title,
-    lessons: simulation.lessons,
-    speakers: simulation.speakers,
-    file: fileName
-  });
-}
+const index = simulations.map((simulation) => ({
+  id: simulation.id,
+  sourceId: simulation.sourceId,
+  title: simulation.title,
+  lessons: simulation.lessons,
+  speakers: simulation.speakers,
+  file: `${simulation.id}.json`
+}));
 
 const characters = [
   { id: "student", name: "НОП", role: "Участник курса", description: "Руководитель отдела продаж, который тренирует управленческий цикл.", avatar: "/avatars/student.png" },
@@ -198,8 +212,46 @@ const characters = [
   { id: "maxim", name: "Максим Ким", role: "МП, развивающийся менеджер", description: "Передаёт НОП похожие обращения после резких отказов клиентов.", avatar: "/avatars/maxim.png" },
   { id: "natalya", name: "Наталья Ермакова", role: "Логистика", description: "Смежный специалист по логистике, подключается к вопросам сроков и подтверждений.", avatar: "/avatars/natalya.png" }
 ];
-writeFileSync(join(contentRoot, "characters.json"), `${JSON.stringify(characters, null, 2)}\n`, "utf8");
-writeFileSync(join(contentRoot, "simulations", "index.json"), `${JSON.stringify(index, null, 2)}\n`, "utf8");
-writeFileSync(join(contentRoot, "generated-at.txt"), `${new Date().toISOString()}\n`, "utf8");
+
+const contentRoot = join(root, "content");
+const tempRoot = join(root, ".content.tmp");
+rmSync(tempRoot, { force: true, recursive: true });
+mkdirSync(join(tempRoot, "simulations"), { recursive: true });
+
+try {
+  writeFileSync(join(tempRoot, "legend.md"), `${publicLegend}\n`, "utf8");
+  writeFileSync(join(tempRoot, "grader.md"), `Ты — бот-разборщик${graderBase}`, "utf8");
+  for (const simulation of simulations) {
+    writeFileSync(join(tempRoot, "simulations", `${simulation.id}.json`), `${JSON.stringify(simulation, null, 2)}\n`, "utf8");
+  }
+  writeFileSync(join(tempRoot, "characters.json"), `${JSON.stringify(characters, null, 2)}\n`, "utf8");
+  writeFileSync(join(tempRoot, "simulations", "index.json"), `${JSON.stringify(index, null, 2)}\n`, "utf8");
+  writeFileSync(join(tempRoot, "generated-at.txt"), `${new Date().toISOString()}\n`, "utf8");
+
+  // Не удаляем content целиком: на Windows открытый handle каталога даёт EPERM.
+  // Все файлы уже распарсены во временную папку, поэтому перезаписываем их по одному.
+  mkdirSync(join(contentRoot, "simulations"), { recursive: true });
+  const generatedFiles = [
+    "legend.md",
+    "grader.md",
+    "characters.json",
+    "generated-at.txt",
+    ...simulations.map((simulation) => `simulations/${simulation.id}.json`),
+    "simulations/index.json"
+  ];
+  for (const relativePath of generatedFiles) {
+    writeFileSync(join(contentRoot, relativePath), readFileSync(join(tempRoot, relativePath)));
+  }
+  const expectedSimulationFiles = new Set([...simulations.map((simulation) => `${simulation.id}.json`), "index.json"]);
+  for (const file of readdirSync(join(contentRoot, "simulations"))) {
+    if (file.endsWith(".json") && !expectedSimulationFiles.has(file)) {
+      unlinkSync(join(contentRoot, "simulations", file));
+    }
+  }
+  rmSync(tempRoot, { force: true, recursive: true });
+} catch (error) {
+  rmSync(tempRoot, { force: true, recursive: true });
+  throw error;
+}
 
 console.log(`Generated ${index.length} simulations from docs/trainer_nop.md`);

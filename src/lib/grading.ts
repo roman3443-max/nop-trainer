@@ -1,6 +1,6 @@
 import { appConfig } from "@/lib/config";
-import { quoteAppearsInStudentMessages } from "@/lib/text-normalization";
-import type { Simulation } from "@/lib/types";
+import { normalizeEvidenceText, quoteAppearsInStudentMessages } from "@/lib/text-normalization";
+import type { Criterion, Simulation } from "@/lib/types";
 
 export type ModelCriterionScore = {
   criterionId: string;
@@ -62,6 +62,18 @@ export function validateCriterionSet(simulation: Simulation, scores: ModelCriter
   }
 }
 
+function missingAnchor(anchors: string[] | undefined, studentMessages: string[]) {
+  if (!anchors?.length) {
+    return null;
+  }
+  const messages = studentMessages.map(normalizeEvidenceText);
+  const missing = anchors.find((anchor) => {
+    const normalizedAnchor = normalizeEvidenceText(anchor);
+    return normalizedAnchor.length > 0 && !messages.some((message) => message.includes(normalizedAnchor));
+  });
+  return missing ?? null;
+}
+
 function bandFor(score: number): CheckedGrade["band"] {
   if (score >= 10) {
     return "high";
@@ -85,21 +97,42 @@ function recommendationFor(score: number): CheckedGrade["recommendation"] {
 export function checkAndScoreGrade(simulation: Simulation, grade: ModelGrade, studentMessages: string[]): CheckedGrade {
   validateCriterionSet(simulation, grade.scores);
 
+  const criteriaById = new Map<string, Criterion>(simulation.criteria.map((criterion) => [criterion.id, criterion]));
   const scores = grade.scores.map((score): CheckedCriterionScore => {
     const quoteFound = score.score > 0 && quoteAppearsInStudentMessages(score.quote, studentMessages);
-    const verifiedScore = score.score > 0 && !quoteFound ? 0 : score.score;
+    if (score.score > 0 && !quoteFound) {
+      return {
+        ...score,
+        quoteFound,
+        verifiedScore: 0,
+        note: "балл обнулён: цитата не найдена"
+      };
+    }
+    const anchorMissing = score.score === 2 ? missingAnchor(criteriaById.get(score.criterionId)?.score2Anchors, studentMessages) : null;
     return {
       ...score,
       quoteFound,
-      verifiedScore,
-      note: score.score > 0 && !quoteFound ? "балл обнулён: цитата не найдена" : undefined
+      verifiedScore: anchorMissing ? 1 : score.score,
+      note: anchorMissing ? `2 не засчитано: в диалоге нет «${anchorMissing}»` : undefined
     };
   });
 
-  const redFlags = grade.redFlags.map((flag): CheckedRedFlag => ({
-    ...flag,
-    confirmed: quoteAppearsInStudentMessages(flag.quote, studentMessages)
-  }));
+  // Один и тот же флаг может прийти от модели дважды с разными цитатами.
+  // Штраф должен считаться по уникальному flagId, иначе −2 превращается в −4.
+  const flagsById = new Map<string, ModelRedFlag[]>();
+  for (const flag of grade.redFlags) {
+    flagsById.set(flag.flagId, [...(flagsById.get(flag.flagId) ?? []), flag]);
+  }
+  const redFlags = [...flagsById.values()].map((sameFlag): CheckedRedFlag => {
+    const definition = simulation.redFlags.find((flag) => flag.id === sameFlag[0]?.flagId);
+    const anchorMissing = missingAnchor(definition?.anchors, studentMessages);
+    const checked = sameFlag.map((flag) => ({
+      ...flag,
+      confirmed: !anchorMissing && quoteAppearsInStudentMessages(flag.quote, studentMessages)
+    }));
+    const confirmedFlag = checked.find((flag) => flag.confirmed) ?? checked[0];
+    return confirmedFlag;
+  });
 
   const rawScore = scores.reduce((sum, score) => sum + score.verifiedScore, 0);
   const confirmedFlags = redFlags.filter((flag) => flag.confirmed).length;

@@ -1,0 +1,17 @@
+[Unit]
+Description=NOP Trainer
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Restart=always
+RestartSec=5
+ExecStartPre=-/usr/bin/docker rm -f nop-trainer
+ExecStart=/usr/bin/docker run --rm --name nop-trainer \
+  --env-file /opt/nop-trainer/.env \
+  -p 127.0.0.1:3000:3000 \
+  cr.yandex/REPLACE_REGISTRY_ID/nop-trainer:latest
+ExecStop=/usr/bin/docker stop nop-trainer
+
+[Install]
+WantedBy=multi-user.target

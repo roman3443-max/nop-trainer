@@ -10,8 +10,8 @@ const provider = process.env.LLM_PROVIDER === "kimi" ? "kimi" : "openai";
 
 export const llmConfig = {
   provider: provider as LlmProvider,
-  roleModel: process.env.ROLE_MODEL || (provider === "kimi" ? "kimi-k3" : "gpt-4.1"),
-  graderModel: process.env.GRADER_MODEL || (provider === "kimi" ? "kimi-k3" : "gpt-4.1")
+  roleModel: process.env.ROLE_MODEL || (provider === "kimi" ? "kimi-k2.5" : "gpt-4.1"),
+  graderModel: process.env.GRADER_MODEL || (provider === "kimi" ? "kimi-k2.5" : "gpt-4.1")
 };
 
 export function getOpenAIClient() {
@@ -62,7 +62,7 @@ export function getLlmErrorCode(error: unknown, fallback: string) {
   if (message.includes("connection")) {
     return `${fallback}_connection_error`;
   }
-  if (message.includes("timeout")) {
+  if (message.includes("timeout") || message.includes("timed out")) {
     return `${fallback}_timeout`;
   }
   return fallback;
@@ -73,6 +73,11 @@ export function getLlmUserMessage(error: unknown, fallback: string) {
   const text = `${details?.code ?? ""} ${details?.message ?? ""}`.toLowerCase();
   if (text.includes("unsupported_country_region_territory") || text.includes("country, region, or territory not supported")) {
     return "OpenAI не принимает запросы с текущего региона сервера. Локально повтор не поможет: используйте развёрнутую версию с сервером в поддерживаемом регионе.";
+  }
+  if (text.includes("expired_secret_key") || text.includes("api key has expired") || text.includes("expired api key")) {
+    return llmConfig.provider === "kimi"
+      ? "Срок действия ключа Kimi истёк. Создайте новый ключ, обновите KIMI_API_KEY в .env и перезапустите сервер."
+      : "Срок действия ключа LLM истёк. Создайте новый ключ, обновите OPENAI_API_KEY в .env и перезапустите сервер.";
   }
   if (text.includes("incorrect api key") || text.includes("invalid_api_key")) {
     return llmConfig.provider === "kimi"
@@ -109,6 +114,9 @@ export async function createRoleStream(input: { instructions: string; prompt: st
       for await (const event of stream) {
         if (event.type === "response.output_text.delta") yield { type: "delta" as const, delta: event.delta };
         if (event.type === "response.completed") yield { type: "completed" as const, usage: normalizeUsage(event.response.usage) };
+        if (event.type === "response.failed" || event.type === "error") {
+          throw new Error("role_stream_failed");
+        }
       }
     })();
   }
@@ -143,7 +151,7 @@ export async function createKimiGraderResponse(input: { instructions: string; pr
       temperature: 0.2,
       response_format: { type: "json_object" }
     },
-    { timeout: 45_000 }
+    { timeout: 25_000 }
   );
   return {
     outputText: response.choices[0]?.message.content,

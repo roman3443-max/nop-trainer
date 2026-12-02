@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const baseUrl = (process.env.SMOKE_URL || "http://localhost:3001").replace(/\/$/, "");
+const baseUrl = (process.env.SMOKE_URL || "http://localhost:3000").replace(/\/$/, "");
 const index = JSON.parse(readFileSync(resolve("content/simulations/index.json"), "utf8"));
 
 async function request(path) {
@@ -18,7 +18,9 @@ try {
     throw new Error("API каталога вернул неполный набор симуляций.");
   }
   const first = payload.simulations[0];
-  if (JSON.stringify(first).includes("rolePrompt") || JSON.stringify(first).includes("СКРЫТО")) {
+  const publicPayload = JSON.stringify(payload);
+  const forbidden = ["rolePrompt", "graderRubric", "СКРЫТО", "redFlags", "Ключевые факты", "225 из 275"];
+  if (forbidden.some((needle) => publicPayload.includes(needle))) {
     throw new Error("Публичный API раскрыл скрытый контент.");
   }
   await request(`/simulations/${first.id}`);

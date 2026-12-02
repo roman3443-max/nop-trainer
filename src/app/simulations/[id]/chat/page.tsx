@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { Route } from "next";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getPublicSimulations } from "@/lib/content";
+import { getCharacters, getPublicSimulations } from "@/lib/content";
+import { getSceneParticipants } from "@/lib/scene";
 import { ChatClient } from "@/app/simulations/[id]/chat/chat-client";
 
 type Props = {
@@ -17,11 +18,12 @@ export default async function DemoChatPage({ params, searchParams }: Props) {
   if (!simulation) {
     notFound();
   }
+  const scene = getSceneParticipants(simulation.speakers, simulation.firstLine, getCharacters());
 
   return (
     <main className="min-h-screen bg-page">
       <header className="border-b border-line bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-8 py-5">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-5 lg:px-8">
           <Link href={`/simulations/${simulation.id}` as Route} className="inline-flex items-center gap-2 text-sm font-semibold text-brand-dark">
             <ArrowLeft className="h-4 w-4" />
             В брифинг
@@ -38,7 +40,10 @@ export default async function DemoChatPage({ params, searchParams }: Props) {
         simulationId={simulation.id}
         title={simulation.title}
         speakers={simulation.speakers}
+        goal={simulation.goal}
         briefing={simulation.briefing}
+        participants={scene.participants}
+        turnOrder={scene.turnOrder}
         attemptId={attempt}
       />
     </main>

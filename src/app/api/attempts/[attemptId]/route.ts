@@ -17,7 +17,7 @@ export async function GET(request: NextRequest, { params }: Props) {
   const { attemptId } = await params;
   const attempt = await prisma.attempt.findFirst({
     where: { id: attemptId, studentId: student.id },
-    include: { messages: { orderBy: { createdAt: "asc" } } }
+    include: { messages: { orderBy: [{ turn: "asc" }, { createdAt: "asc" }, { id: "asc" }] } }
   });
   if (!attempt) {
     return NextResponse.json({ error: "Попытка не найдена." }, { status: 404 });

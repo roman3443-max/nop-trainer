@@ -5,16 +5,16 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        brand: "var(--brand)",
-        "brand-dark": "var(--brand-dark)",
-        "brand-soft": "var(--brand-soft)",
-        "brand-red": "var(--brand-red)",
-        reward: "var(--reward)",
-        success: "var(--success)",
-        ink: "var(--ink)",
-        muted: "var(--muted)",
-        line: "var(--line)",
-        page: "var(--bg)"
+        brand: "rgb(var(--brand) / <alpha-value>)",
+        "brand-dark": "rgb(var(--brand-dark) / <alpha-value>)",
+        "brand-soft": "rgb(var(--brand-soft) / <alpha-value>)",
+        "brand-red": "rgb(var(--brand-red) / <alpha-value>)",
+        reward: "rgb(var(--reward) / <alpha-value>)",
+        success: "rgb(var(--success) / <alpha-value>)",
+        ink: "rgb(var(--ink) / <alpha-value>)",
+        muted: "rgb(var(--muted) / <alpha-value>)",
+        line: "rgb(var(--line) / <alpha-value>)",
+        page: "rgb(var(--bg) / <alpha-value>)"
       },
       fontFamily: {
         heading: ["var(--font-heading)", "Montserrat", "sans-serif"],

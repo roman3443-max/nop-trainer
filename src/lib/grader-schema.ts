@@ -8,6 +8,30 @@ function stringEnum(values: string[]) {
   return z.enum(values as [string, ...string[]]);
 }
 
+/**
+ * Text description of the same contract for providers that only support
+ * `response_format: { type: "json_object" }` (Kimi) and do not receive a schema.
+ */
+export function describeGraderSchema(simulation: Simulation) {
+  const criterionIds = simulation.criteria.map((criterion) => criterion.id).join(", ");
+  const flagIds = simulation.redFlags.map((flag) => flag.id).join(", ");
+  return `ФОРМАТ JSON (все поля обязательны, без markdown и пояснений):
+{
+  "scores": [
+    { "criterionId": один из [${criterionIds}], "score": 0 | 1 | 2, "quote": "цитата из реплик НОП", "comment": "..." }
+  ],
+  "redFlags": [
+    { "flagId": один из [${flagIds}], "quote": "цитата из реплик НОП", "why": "...", "lesson": "..." }
+  ],
+  "strengths": [{ "text": "...", "quote": "..." }],
+  "growth": [{ "text": "...", "lesson": "..." }],
+  "rewrittenLine": { "original": "...", "improved": "..." },
+  "hiddenFactors": { "revealed": ["..."], "missed": [{ "factor": "...", "question": "..." }] },
+  "recommendationNote": "..."
+}
+В scores должно быть ровно ${simulation.criteria.length} элементов — по одному на каждый criterionId.`;
+}
+
 export function buildGraderSchema(simulation: Simulation) {
   const criterionId = stringEnum(simulation.criteria.map((criterion) => criterion.id));
   const flagId = stringEnum(simulation.redFlags.map((flag) => flag.id));

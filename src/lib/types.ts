@@ -5,11 +5,13 @@ export type Criterion = {
   score0: string;
   score1: string;
   score2: string;
+  score2Anchors?: string[];
 };
 
 export type RedFlag = {
   id: `f${number}`;
   text: string;
+  anchors?: string[];
 };
 
 export type Simulation = {
@@ -37,7 +39,6 @@ export type PublicSimulation = Pick<
   "id" | "sourceId" | "title" | "lessons" | "goal" | "briefing" | "firstLine" | "speakers"
 > & {
   criteria: PublicCriterion[];
-  redFlags: RedFlag[];
 };
 
 export type Character = {

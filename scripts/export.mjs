@@ -24,6 +24,9 @@ function confirmedFlagCount(publicJson) {
 }
 
 function isPassed(attempt, flagCount) {
+  if (attempt.status !== "graded" || !attempt.isCertification || attempt.level !== 3) {
+    return "";
+  }
   if (attempt.rawScore === null || attempt.finalScore === null || flagCount === "") {
     return "";
   }
@@ -49,6 +52,7 @@ try {
       "group",
       "simulation",
       "level",
+      "isCertification",
       "status",
       "startedAt",
       "finishedAt",
@@ -67,6 +71,7 @@ try {
         attempt.student.group,
         attempt.sourceSimulationId,
         attempt.level,
+        attempt.isCertification ? "да" : "нет",
         attempt.status,
         formatDate(attempt.startedAt),
         formatDate(attempt.finishedAt),

@@ -1,0 +1,13 @@
+node_modules
+.next
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.content.tmp
+coverage
+dist
+gigastudio
+vibecraft
+*.tsbuildinfo

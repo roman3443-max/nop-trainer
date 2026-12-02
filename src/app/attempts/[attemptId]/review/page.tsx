@@ -1,12 +1,14 @@
 import Link from "next/link";
 import type { Route } from "next";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, Award, BookOpen, CheckCircle2, RotateCcw, ShieldAlert, Sparkles } from "lucide-react";
+import { ArrowLeft, Award, BookOpen, CheckCircle2, ShieldAlert, Sparkles } from "lucide-react";
 import { appConfig } from "@/lib/config";
 import { getSimulation } from "@/lib/content";
 import { getCurrentStudentFromCookies } from "@/lib/current-student";
 import { prisma } from "@/lib/db";
 import type { CheckedGrade } from "@/lib/grading";
+import { scoreBands } from "@/theme";
+import { StartLevelButton } from "@/app/attempts/[attemptId]/review/start-level-button";
 
 type Props = {
   params: Promise<{ attemptId: string }>;
@@ -14,12 +16,6 @@ type Props = {
 
 type PublicGrade = Omit<CheckedGrade, "hiddenFactors"> & {
   hiddenFactors?: CheckedGrade["hiddenFactors"];
-};
-
-const bandLabels: Record<CheckedGrade["band"], string> = {
-  high: "10-12: сильный проход",
-  middle: "7-9: рабочая база",
-  low: "0-6: нужна повторная тренировка"
 };
 
 const recommendationLabels: Record<CheckedGrade["recommendation"], string> = {
@@ -40,6 +36,7 @@ function scoreClass(band: CheckedGrade["band"]) {
 
 function formatDate(date: Date) {
   return new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "Europe/Moscow",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -59,7 +56,7 @@ export default async function ReviewPage({ params }: Props) {
     where: { id: attemptId, studentId: student.id },
     include: {
       grade: true,
-      messages: { orderBy: { createdAt: "asc" } }
+      messages: { orderBy: [{ turn: "asc" }, { createdAt: "asc" }, { id: "asc" }] }
     }
   });
   if (!attempt) {
@@ -105,7 +102,7 @@ export default async function ReviewPage({ params }: Props) {
   return (
     <main className="min-h-screen bg-page">
       <header className="border-b border-line bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-8 py-5">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-5 lg:px-8">
           <Link href={`/simulations/${simulation.id}/chat?attempt=${attempt.id}` as Route} className="inline-flex items-center gap-2 text-sm font-semibold text-brand-dark">
             <ArrowLeft className="h-4 w-4" />
             В чат
@@ -115,7 +112,7 @@ export default async function ReviewPage({ params }: Props) {
         <div className="h-1 bg-brand-red" />
       </header>
 
-      <section className="mx-auto grid max-w-6xl gap-5 px-8 py-8">
+      <section className="mx-auto grid max-w-6xl gap-5 px-4 py-6 lg:px-8 lg:py-8">
         <div className="rounded-lg border border-line bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-start justify-between gap-5">
             <div>
@@ -125,7 +122,7 @@ export default async function ReviewPage({ params }: Props) {
             </div>
             <div className="text-right">
               <p className={`font-heading text-5xl font-extrabold ${scoreClass(grade.band)}`}>{grade.finalScore}/12</p>
-              <p className="mt-1 text-sm font-semibold text-muted">{bandLabels[grade.band]}</p>
+              <p className="mt-1 text-sm font-semibold text-muted">{scoreBands[grade.band].label}</p>
             </div>
           </div>
           <div className="mt-5 grid gap-3 md:grid-cols-3">
@@ -143,12 +140,30 @@ export default async function ReviewPage({ params }: Props) {
             </div>
           </div>
           <p className="mt-5 rounded-md border border-line bg-white px-4 py-3 text-ink">{grade.recommendationNote}</p>
+          <div className="mt-5 flex flex-col gap-3 rounded-md border border-brand bg-brand-soft p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase text-brand">Следующий шаг</p>
+              <p className="mt-1 text-ink">
+                {nextLevel
+                  ? `Можно сразу перейти на уровень ${nextLevel} или закрепить результат на уровне ${attempt.level}.`
+                  : "Повторите этот уровень, чтобы закрепить результат."}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <StartLevelButton simulationId={simulation.id} level={attempt.level} label={`Повторить уровень ${attempt.level}`} variant="secondary" />
+              {nextLevel ? (
+                <StartLevelButton simulationId={simulation.id} level={nextLevel} label={`Начать уровень ${nextLevel}`} />
+              ) : null}
+            </div>
+          </div>
           {earnedBadges.length ? <div className="mt-5 rounded-md border border-reward bg-reward/10 px-4 py-3"><p className="inline-flex items-center gap-2 font-semibold text-ink"><Award className="h-5 w-5 text-reward" />Ваши полученные бейджи</p><p className="mt-1 text-sm text-muted">{earnedBadges.map((badge) => badge.title).join(" · ")}</p></div> : null}
           {nextLevel ? <div className="mt-4 rounded-md border border-success/40 bg-success/5 px-4 py-3 text-sm text-ink">Уровень {nextLevel} открыт: результат этой попытки достиг порога {appConfig.levelUnlockScore}/12.</div> : null}
         </div>
 
-        <section className="rounded-lg border border-line bg-white p-6 shadow-sm">
-          <h2 className="font-heading text-2xl font-bold text-ink">Критерии</h2>
+        <details className="rounded-lg border border-line bg-white p-6 shadow-sm">
+          <summary className="cursor-pointer font-heading text-2xl font-bold text-ink">
+            Критерии <span className="text-sm font-normal text-muted">({grade.scores.length})</span>
+          </summary>
           <div className="mt-4 grid gap-3">
             {grade.scores.map((score) => {
               const criterion = criteriaById.get(score.criterionId);
@@ -168,7 +183,7 @@ export default async function ReviewPage({ params }: Props) {
               );
             })}
           </div>
-        </section>
+        </details>
 
         <section className="grid gap-5 lg:grid-cols-2">
           <div className="rounded-lg border border-line bg-white p-6 shadow-sm">
@@ -235,8 +250,8 @@ export default async function ReviewPage({ params }: Props) {
         </section>
 
         {grade.hiddenFactors ? (
-          <section className="rounded-lg border border-line bg-white p-6 shadow-sm">
-            <h2 className="font-heading text-2xl font-bold text-ink">Скрытые факторы</h2>
+          <details className="rounded-lg border border-line bg-white p-6 shadow-sm">
+            <summary className="cursor-pointer font-heading text-2xl font-bold text-ink">Скрытые факторы</summary>
             <div className="mt-4 grid gap-5 lg:grid-cols-2">
               <div>
                 <h3 className="font-semibold text-success">Раскрыто</h3>
@@ -259,11 +274,11 @@ export default async function ReviewPage({ params }: Props) {
                 </ul>
               </div>
             </div>
-          </section>
+          </details>
         ) : null}
 
-        <section className="rounded-lg border border-line bg-white p-6 shadow-sm">
-          <h2 className="font-heading text-2xl font-bold text-ink">Стенограмма</h2>
+        <details className="rounded-lg border border-line bg-white p-6 shadow-sm">
+          <summary className="cursor-pointer font-heading text-2xl font-bold text-ink">Стенограмма <span className="text-sm font-normal text-muted">({transcript.length})</span></summary>
           <div className="mt-4 grid gap-3">
             {transcript.map((message) => (
               <article key={message.id} className={message.role === "student" ? "ml-auto max-w-3xl" : "mr-auto max-w-3xl"}>
@@ -274,14 +289,13 @@ export default async function ReviewPage({ params }: Props) {
               </article>
             ))}
           </div>
-        </section>
+        </details>
 
         <div className="flex flex-wrap gap-3">
-          <Link href={`/simulations/${simulation.id}` as Route} className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 font-semibold text-white">
-            <RotateCcw className="h-4 w-4" />
-            Повторить
-          </Link>
-          {nextLevel ? <Link href={`/simulations/${simulation.id}` as Route} className="rounded-md border border-success bg-white px-4 py-2 font-semibold text-success">Перейти на уровень {nextLevel}</Link> : null}
+          <StartLevelButton simulationId={simulation.id} level={attempt.level} label={`Повторить уровень ${attempt.level}`} />
+          {nextLevel ? (
+            <StartLevelButton simulationId={simulation.id} level={nextLevel} label={`Начать уровень ${nextLevel}`} variant="secondary" />
+          ) : null}
           <Link href="/history" className="rounded-md border border-line bg-white px-4 py-2 font-semibold text-brand-dark">
             История
           </Link>

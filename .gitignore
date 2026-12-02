@@ -2,8 +2,14 @@ node_modules
 .next
 .env
 .env.local
+.env.*
+!.env.example
 .vercel
 coverage
 dist
+reports
+gigastudio/
+vibecraft/
 *.tsbuildinfo
 content/generated-at.txt
+.content.tmp

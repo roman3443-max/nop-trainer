@@ -54,7 +54,7 @@ if (!apiKey) {
   console.log(JSON.stringify({ ok: false, provider, message: `${provider === "kimi" ? "KIMI_API_KEY" : "OPENAI_API_KEY"} is not set` }, null, 2));
   process.exitCode = 1;
 } else {
-  const model = process.env.ROLE_MODEL || (provider === "kimi" ? "kimi-k2.5" : "gpt-4.1-mini");
+  const model = process.env.ROLE_MODEL || (provider === "kimi" ? "kimi-k2.5" : "gpt-4.1");
   const client = new OpenAI({
     apiKey,
     baseURL: provider === "kimi" ? (process.env.KIMI_BASE_URL || "https://api.moonshot.ai/v1") : (process.env.OPENAI_BASE_URL || undefined)

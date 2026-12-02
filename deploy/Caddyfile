@@ -1,0 +1,11 @@
+trainer.example.ru {
+    encode gzip
+
+    reverse_proxy 127.0.0.1:3000 {
+        # Не буферизовать SSE: реплики персонажа должны идти потоком.
+        flush_interval -1
+        transport http {
+            read_timeout 120s
+        }
+    }
+}

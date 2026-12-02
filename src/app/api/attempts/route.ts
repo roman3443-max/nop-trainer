@@ -7,12 +7,29 @@ import { canStartLevel, levelLockReason } from "@/lib/progression";
 import { takeRateLimit } from "@/lib/rate-limit";
 import { appConfig } from "@/lib/config";
 import { certificationCooldownUntil, isCertificationSimulation } from "@/lib/certification";
+import { parseCharacterReplies } from "@/lib/character-reply";
+import { llmConfig } from "@/lib/llm";
+import { promptVersionFor } from "@/lib/prompt-version";
 
 export const runtime = "nodejs";
 
+function firstMessages(simulation: ReturnType<typeof getSimulation>) {
+  const replies = parseCharacterReplies(simulation.firstLine, simulation.speakers);
+  const safeReplies = replies.length
+    ? replies
+    : [{ speaker: simulation.speakers[0] ?? null, content: simulation.firstLine }];
+  return safeReplies.map((reply, index) => ({
+    role: "character" as const,
+    speaker: reply.speaker,
+    content: reply.content,
+    turn: index
+  }));
+}
+
 const startAttemptSchema = z.object({
   simulationId: z.string().min(1),
-  level: z.number().int().min(1).max(3)
+  level: z.number().int().min(1).max(3),
+  forceNew: z.boolean().optional()
 });
 
 export async function POST(request: NextRequest) {
@@ -44,21 +61,53 @@ export async function POST(request: NextRequest) {
   if (parsed.data.level === 3 && isCertificationSimulation(simulation.id)) {
     const cooldownUntil = certificationCooldownUntil(previousAttempts, simulation.id);
     if (cooldownUntil) {
-      return NextResponse.json({ error: `Повтор аттестационной попытки доступен после ${cooldownUntil.toLocaleDateString("ru-RU")}.` }, { status: 403 });
+      return NextResponse.json(
+        { error: `Повтор аттестационной попытки доступен после ${cooldownUntil.toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" })}.` },
+        { status: 403 }
+      );
     }
   }
 
+  const promptVersion = promptVersionFor(simulation);
   const active = await prisma.attempt.findFirst({
     where: {
       studentId: student.id,
       simulationId: simulation.id,
       level: parsed.data.level,
-      isCertification: parsed.data.level === 3 && isCertificationSimulation(simulation.id),
       status: "active"
     }
   });
-  if (active) {
+  if (active && parsed.data.forceNew) {
+    // Пользователь явно начал заново: старую попытку оставляем в истории.
+    await prisma.attempt.update({
+      where: { id: active.id },
+      data: { status: "abandoned", finishedAt: new Date(), inFlight: false, inFlightAt: null }
+    });
+  } else if (active && active.promptVersion === promptVersion) {
     return NextResponse.json({ attemptId: active.id, resumed: true });
+  } else if (active) {
+    const studentMessageCount = await prisma.message.count({
+      where: { attemptId: active.id, role: "student" }
+    });
+    if (studentMessageCount === 0) {
+      // Старая попытка ещё не начата: обновляем сцену и первый ход под новый контент.
+      await prisma.$transaction([
+        prisma.message.deleteMany({ where: { attemptId: active.id } }),
+        prisma.message.createMany({
+          data: firstMessages(simulation).map((message) => ({ ...message, attemptId: active.id }))
+        }),
+        prisma.attempt.update({
+          where: { id: active.id },
+          data: { promptVersion, roleModel: llmConfig.roleModel, inFlight: false, inFlightAt: null }
+        })
+      ]);
+      return NextResponse.json({ attemptId: active.id, resumed: true });
+    }
+    // Если реплики уже были, старую попытку закрываем и начинаем новую.
+    await prisma.attempt.update({
+      where: { id: active.id },
+      data: { status: "abandoned", finishedAt: new Date(), inFlight: false, inFlightAt: null }
+    });
   }
 
   const withinAttemptLimit = await takeRateLimit({
@@ -77,13 +126,11 @@ export async function POST(request: NextRequest) {
       simulationId: simulation.id,
       sourceSimulationId: simulation.sourceId,
       level: parsed.data.level,
+      isCertification: parsed.data.level === 3 && isCertificationSimulation(simulation.id),
+      promptVersion,
+      roleModel: llmConfig.roleModel,
       messages: {
-        create: {
-          role: "character",
-          speaker: simulation.speakers[0] || null,
-          content: simulation.firstLine,
-          turn: 0
-        }
+        create: firstMessages(simulation)
       }
     }
   });

@@ -13,6 +13,7 @@ enum AttemptStatus {
   finished
   graded
   grading_failed
+  abandoned
 }
 
 enum MessageRole {
@@ -85,6 +86,7 @@ model Attempt {
   roleModel           String?
   graderModel         String?
   inFlight            Boolean       @default(false)
+  inFlightAt          DateTime?
   student             Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
   messages            Message[]
   grade               Grade?
@@ -122,10 +124,14 @@ model LlmCall {
   id             String      @id @default(cuid())
   attemptId      String?
   type           LlmCallType
+  provider       String?
   model          String
   promptTokens   Int?
   outputTokens   Int?
   totalTokens    Int?
+  costMicroUsd   BigInt      @default(0)
+  costRubMicro   BigInt      @default(0)
+  usageSource    String?
   durationMs     Int
   error          String?
   createdAt      DateTime    @default(now())

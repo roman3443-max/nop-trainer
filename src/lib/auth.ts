@@ -41,11 +41,15 @@ export async function createSession(studentId: string) {
   return { token, expiresAt };
 }
 
+function sessionSameSite(): "lax" | "none" {
+  return process.env.COOKIE_SAME_SITE === "none" ? "none" : "lax";
+}
+
 export function setSessionCookie(response: NextResponse, token: string, expiresAt: Date) {
   response.cookies.set(sessionCookieName, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    sameSite: sessionSameSite(),
     path: "/",
     expires: expiresAt
   });
@@ -55,7 +59,7 @@ export function clearSessionCookie(response: NextResponse) {
   response.cookies.set(sessionCookieName, "", {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    sameSite: sessionSameSite(),
     path: "/",
     maxAge: 0
   });
@@ -102,6 +106,14 @@ export async function tooManyLoginFailures(input: { normalizedName: string; grou
     })
   ]);
   return nameFailures >= 10 || ipFailures >= 10;
+}
+
+export async function tooManyIpFailures(ipHash: string) {
+  const since = new Date(Date.now() - 15 * 60 * 1000);
+  const failures = await prisma.loginFailure.count({
+    where: { ipHash, createdAt: { gte: since } }
+  });
+  return failures >= 10;
 }
 
 export async function recordLoginFailure(input: {

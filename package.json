@@ -3,21 +3,28 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22 <25"
+  },
   "scripts": {
     "dev": "next dev",
+    "start": "next start",
     "build": "prisma generate && prisma migrate deploy && next build",
     "build:local": "prisma generate && next build",
     "generate:content": "node scripts/extract-content.mjs",
     "check:leaks": "node scripts/check-leaks.mjs",
     "check:llm": "node scripts/check-llm.mjs",
     "test": "vitest run",
-    "verify": "npm run generate:content && npm run test && npm run check:leaks",
+    "typecheck": "tsc --noEmit",
+    "verify": "npm run generate:content && npm run test && npm run typecheck && npm run check:leaks",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "reset-pin": "node scripts/reset-pin.mjs",
     "export": "node scripts/export.mjs",
+    "costs": "node scripts/costs.mjs",
+    "costs:backfill": "tsx scripts/backfill-costs.ts",
     "smoke": "node scripts/smoke.mjs",
-    "eval": "node scripts/eval.mjs"
+    "eval": "tsx scripts/eval.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.18.0",

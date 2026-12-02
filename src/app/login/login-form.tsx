@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogIn } from "lucide-react";
+import { Eye, EyeOff, LogIn } from "lucide-react";
 
 type Props = {
   nameLabel: string;
@@ -14,6 +15,7 @@ export function LoginForm({ nameLabel, helper }: Props) {
   const [name, setName] = useState("");
   const [accessCode, setAccessCode] = useState("");
   const [pin, setPin] = useState("");
+  const [showPin, setShowPin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -35,7 +37,7 @@ export function LoginForm({ nameLabel, helper }: Props) {
       router.push(payload.firstLogin ? "/onboarding" : "/");
       router.refresh();
     } catch {
-      setError("Не удалось подключиться к серверу. Проверьте, что база данных запущена.");
+      setError("Не удалось подключиться к серверу. Попробуйте ещё раз.");
     } finally {
       setLoading(false);
     }
@@ -51,7 +53,7 @@ export function LoginForm({ nameLabel, helper }: Props) {
           id="name"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          className="mt-2 w-full rounded-md border border-line bg-white px-4 py-3 outline-none focus:border-brand"
+          className="premium-input mt-2 w-full rounded-xl border border-line bg-white px-4 py-3 outline-none focus:border-brand"
           placeholder={nameLabel}
           autoComplete="name"
           required
@@ -67,38 +69,59 @@ export function LoginForm({ nameLabel, helper }: Props) {
           id="accessCode"
           value={accessCode}
           onChange={(event) => setAccessCode(event.target.value)}
-          className="mt-2 w-full rounded-md border border-line bg-white px-4 py-3 outline-none focus:border-brand"
+          className="premium-input mt-2 w-full rounded-xl border border-line bg-white px-4 py-3 outline-none focus:border-brand"
+          autoComplete="off"
           required
         />
+        <p className="mt-2 text-xs text-muted">Код группы выдаёт преподаватель или администратор курса.</p>
       </div>
 
       <div>
         <label className="text-sm font-semibold text-ink" htmlFor="pin">
           PIN
         </label>
-        <input
-          id="pin"
-          value={pin}
-          onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
-          className="mt-2 w-full rounded-md border border-line bg-white px-4 py-3 tracking-[0.25em] outline-none focus:border-brand"
-          inputMode="numeric"
-          autoComplete="current-password"
-          placeholder="0000"
-          required
-        />
-        <p className="mt-2 text-xs text-muted">При первом входе этот PIN будет сохранён для повторного входа.</p>
+        <div className="relative mt-2">
+          <input
+            id="pin"
+            value={pin}
+            onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
+            className="premium-input w-full rounded-xl border border-line bg-white px-4 py-3 pr-12 tracking-[0.25em] outline-none focus:border-brand"
+            inputMode="numeric"
+            autoComplete="current-password"
+            placeholder="0000"
+            type={showPin ? "text" : "password"}
+            maxLength={4}
+            required
+          />
+          <button
+            type="button"
+            onClick={() => setShowPin((value) => !value)}
+            className="absolute inset-y-0 right-2 my-auto rounded-md p-2 text-muted hover:bg-brand-soft"
+            aria-label={showPin ? "Скрыть PIN" : "Показать PIN"}
+          >
+            {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
+        <p className="mt-2 text-xs text-muted">При первом входе этот PIN будет сохранён. Забыли PIN? Обратитесь к администратору курса — сброс делает он.</p>
       </div>
 
-      {error ? <div className="rounded-md border border-brand-red bg-white px-4 py-3 text-sm text-brand-red">{error}</div> : null}
+      {error ? <div role="alert" className="rounded-md border border-brand-red bg-white px-4 py-3 text-sm text-brand-red">{error}</div> : null}
 
       <button
         type="submit"
         disabled={loading}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-brand px-4 py-3 font-semibold text-white disabled:opacity-60"
+        className="premium-button inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 font-semibold text-white disabled:opacity-60"
       >
         <LogIn className="h-4 w-4" />
         {loading ? "Входим..." : "Войти"}
       </button>
+      <p className="text-center text-xs text-muted">
+        Входя, вы соглашаетесь с{" "}
+        <Link href="/privacy" className="font-semibold text-brand-dark underline">
+          политикой обработки персональных данных
+        </Link>
+        .
+      </p>
     </form>
   );
 }

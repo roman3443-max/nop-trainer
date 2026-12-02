@@ -55,12 +55,91 @@ describe("quote normalization", () => {
   });
 });
 
+const anchoredSimulation: Simulation = {
+  ...simulation,
+  criteria: simulation.criteria.map((criterion) =>
+    criterion.id === "c5" ? { ...criterion, score2Anchors: ["Деталь"] } : criterion
+  )
+};
+
 describe("grade checks", () => {
   it("zeros a positive criterion score when the quote is absent from student messages", () => {
     const checked = checkAndScoreGrade(simulation, grade(), ["Совсем другая реплика ученика"]);
     expect(checked.scores[0].verifiedScore).toBe(0);
     expect(checked.scores[0].note).toBe("балл обнулён: цитата не найдена");
     expect(checked.rawScore).toBe(0);
+  });
+
+  it("caps a score-2 criterion at 1 when its required anchor is absent", () => {
+    const checked = checkAndScoreGrade(
+      anchoredSimulation,
+      grade({
+        scores: anchoredSimulation.criteria.map((criterion) => ({
+          criterionId: criterion.id,
+          score: 2,
+          quote: criterion.id === "c5" ? "Сначала уточню сроки" : "Уточню факты по клиенту",
+          comment: "ok"
+        }))
+      }),
+      ["Уточню факты по клиенту. Сначала уточню сроки."]
+    );
+    const c5 = checked.scores.find((score) => score.criterionId === "c5");
+    expect(c5?.verifiedScore).toBe(1);
+    expect(c5?.note).toBe("2 не засчитано: в диалоге нет «Деталь»");
+    expect(checked.rawScore).toBe(11);
+  });
+
+  it("keeps score 2 when the required anchor is present", () => {
+    const checked = checkAndScoreGrade(
+      anchoredSimulation,
+      grade({
+        scores: anchoredSimulation.criteria.map((criterion) => ({
+          criterionId: criterion.id,
+          score: 2,
+          quote: criterion.id === "c5" ? "Деталь сегодня" : "Уточню факты по клиенту",
+          comment: "ok"
+        }))
+      }),
+      ["Уточню факты по клиенту. Деталь сегодня, остальное позже."]
+    );
+    const c5 = checked.scores.find((score) => score.criterionId === "c5");
+    expect(c5?.verifiedScore).toBe(2);
+    expect(c5?.note).toBeUndefined();
+    expect(checked.rawScore).toBe(12);
+  });
+
+  it("does not confirm a red flag when its required anchor is absent", () => {
+    const anchoredFlagSimulation: Simulation = {
+      ...simulation,
+      redFlags: [{ id: "f1", text: "Flag", anchors: ["винов"] }]
+    };
+    const checked = checkAndScoreGrade(
+      anchoredFlagSimulation,
+      grade({
+        redFlags: [{ flagId: "f1", quote: "Сам разберусь, дай номер закупщика.", why: "Без данных", lesson: "0.1" }]
+      }),
+      ["Уточню факты по клиенту. Сам разберусь, дай номер закупщика."]
+    );
+    expect(checked.redFlags[0]?.confirmed).toBe(false);
+    expect(checked.penalty).toBe(0);
+    expect(checked.finalScore).toBe(12);
+  });
+
+  it("confirms a red flag when its anchor is present", () => {
+    const anchoredFlagSimulation: Simulation = {
+      ...simulation,
+      redFlags: [{ id: "f1", text: "Flag", anchors: ["винов"] }]
+    };
+    const checked = checkAndScoreGrade(
+      anchoredFlagSimulation,
+      grade({
+        redFlags: [{ flagId: "f1", quote: "Виноват Денис, он не продаёт.", why: "Без наблюдений", lesson: "0.1" }]
+      }),
+      ["Уточню факты по клиенту. Виноват Денис, он не продаёт."]
+    );
+    expect(checked.redFlags[0]?.confirmed).toBe(true);
+    expect(checked.penalty).toBe(2);
+    expect(checked.finalScore).toBe(10);
   });
 
   it("counts only red flags confirmed by a student quote", () => {
@@ -78,6 +157,22 @@ describe("grade checks", () => {
     expect(checked.penalty).toBe(2);
     expect(checked.finalScore).toBe(10);
     expect(checked.band).toBe("high");
+  });
+
+  it("counts a duplicated flagId only once even when both quotes are present", () => {
+    const checked = checkAndScoreGrade(
+      simulation,
+      grade({
+        redFlags: [
+          { flagId: "f1", quote: "Давайте просто дадим скидку", why: "Без причины", lesson: "0.1" },
+          { flagId: "f1", quote: "Просто дадим скидку", why: "Дубль", lesson: "0.1" }
+        ]
+      }),
+      ["Уточню факты по клиенту", "Давайте просто дадим скидку", "Просто дадим скидку"]
+    );
+    expect(checked.redFlags).toHaveLength(1);
+    expect(checked.penalty).toBe(2);
+    expect(checked.finalScore).toBe(10);
   });
 
   it("does not let penalties reduce the final score below zero", () => {
