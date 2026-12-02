@@ -19,3 +19,23 @@ npm test
 ```
 
 Состояние git на момент старта: рабочее дерево чистое, коммит `9386f44`.
+
+## Step 1.1 — один Next config
+
+- Удалён `next.config.ts` (дубликат, игнорировался Next).
+- В `next.config.mjs` добавлен `typedRoutes: true`.
+- Заголовки безопасности и `outputFileTracingIncludes` не менялись.
+
+Проверки:
+
+```text
+npx tsc --noEmit
+# exit 0
+npm test
+# 10 files, 45 tests passed
+npm run build:local
+# compiled successfully
+```
+
+`next.config.*`: остался только `next.config.mjs`.
+
