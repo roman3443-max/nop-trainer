@@ -5,7 +5,7 @@ import { appConfig } from "@/lib/config";
 import { getSimulation } from "@/lib/content";
 import { prisma } from "@/lib/db";
 import { createRoleStream, getLlmErrorCode, getLlmUserMessage, getMissingLlmKeyMessage, hasLlmKey, llmConfig, type RoleStreamEvent } from "@/lib/llm";
-import { ROLE_SERVICE_BLOCK, sanitizeForTranscript } from "@/lib/prompt-safety";
+import { ROLE_SERVICE_BLOCK, createTurnMarkerStripper, sanitizeStudentTurn, stripTurnMarkers } from "@/lib/prompt-safety";
 import { normalizeEvidenceText } from "@/lib/text-normalization";
 import { parseCharacterReplies } from "@/lib/character-reply";
 import { costForModel, estimateTokens, providerForModel } from "@/lib/llm-cost";
@@ -38,10 +38,10 @@ function buildRoleInput(
   const lines = messages.map((message) => {
     if (message.role === "student") {
       studentNumber += 1;
-      return `НОП [#${studentNumber}]: ${sanitizeForTranscript(message.content, speakers)}`;
+      return `НОП [#${studentNumber}]: ${sanitizeStudentTurn(message.content, speakers)}`;
     }
     if (message.role === "system") {
-      return `СИСТЕМА: ${sanitizeForTranscript(message.content, speakers)}`;
+      return `СИСТЕМА: ${sanitizeStudentTurn(message.content, speakers)}`;
     }
     if (message.speaker) {
       return `${message.speaker}: ${message.content}`;
@@ -175,14 +175,13 @@ export async function POST(request: NextRequest, { params }: Props) {
   }));
   const instructions = `${simulation.rolePrompt.replace("{{1 / 2 / 3}}", String(attempt.level))}
 
-${ROLE_SERVICE_BLOCK}
-
-Номер текущей реплики НОП передаётся в начале его сообщения как [#N].`;
+${ROLE_SERVICE_BLOCK}`;
   const input = buildRoleInput(messagesForModel, nextStudentNumber, isStop, simulation.speakers);
 
   const encoder = new TextEncoder();
   const startedAt = Date.now();
   let output = "";
+  const turnMarkerStripper = createTurnMarkerStripper();
   let responseStream: AsyncIterable<RoleStreamEvent>;
 
   try {
@@ -243,10 +242,19 @@ ${ROLE_SERVICE_BLOCK}
       try {
         for await (const event of responseStream) {
           if (event.type === "delta") {
-            output += event.delta;
-            controller.enqueue(encoder.encode(event.delta));
+            const safeDelta = turnMarkerStripper.push(event.delta);
+            if (safeDelta) {
+              output += safeDelta;
+              controller.enqueue(encoder.encode(safeDelta));
+            }
           }
           if (event.type === "completed") {
+            const tail = turnMarkerStripper.flush();
+            if (tail) {
+              output += tail;
+              controller.enqueue(encoder.encode(tail));
+            }
+            output = stripTurnMarkers(output);
             const replies = parseCharacterReplies(output, simulation.speakers).filter((reply) => reply.content.trim());
             if (!replies.length) {
               throw new Error("role_stream_empty");

@@ -116,18 +116,20 @@ npm test           # 13 files, 60 tests passed
 ```
 
 
-## Step 1.6 — защита роли персонажа
+## Step 1.6 — защита роли персонажа и `[#N]`
 
-- Добавлен `ROLE_SERVICE_BLOCK` в `src/lib/prompt-safety.ts`.
-- Блок добавляется к instructions в `messages/route.ts`; `simulation.rolePrompt` не изменяется.
-- Вход персонажа санитайзится: поддельные `НОП:`/`СИСТЕМА:`/имена спикеров получают `» `.
-- 1 новый тест; всего 58.
+- `ROLE_SERVICE_BLOCK` добавлен в `src/lib/prompt-safety.ts`; instructions = rolePrompt + блок, контент не меняется.
+- `sanitizeStudentTurn` убирает `[#N]` и префиксует поддельные `НОП:`/`СИСТЕМА:`/имена спикеров.
+- `stripTurnMarkers` вырезает `[#N]`/`[ #N ]`/`НОП [#N]:`, сохраняя `[Артём]`/`[Наталья]`.
+- `createTurnMarkerStripper` удерживает хвост на границах дельт; в `messages/route.ts` клиенту уходит только очищенный текст, в БД — очищенный output; оригинал реплики ученика сохраняется.
+- `parseCharacterReplies` получает очищенный output и по-прежнему делит c5-1 на три реплики.
+- 8 тестов в `tests/prompt-safety.test.ts` (всего 63).
 
 Проверки:
 
 ```text
 npx tsc --noEmit   # exit 0
-npm test           # 12 files, 58 tests passed
+npm test           # 13 files, 63 tests passed
 ```
 
 
