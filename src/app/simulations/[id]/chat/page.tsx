@@ -1,0 +1,52 @@
+import Link from "next/link";
+import type { Route } from "next";
+import { notFound } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { getCharacters, getPublicSimulations } from "@/lib/content";
+import { getSceneParticipants } from "@/lib/scene";
+import { ChatClient } from "@/app/simulations/[id]/chat/chat-client";
+
+type Props = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ attempt?: string }>;
+};
+
+export default async function DemoChatPage({ params, searchParams }: Props) {
+  const { id } = await params;
+  const { attempt } = await searchParams;
+  const simulation = getPublicSimulations().find((item) => item.id === id);
+  if (!simulation) {
+    notFound();
+  }
+  const scene = getSceneParticipants(simulation.speakers, simulation.firstLine, getCharacters());
+
+  return (
+    <main className="flex h-dvh flex-col overflow-hidden bg-page">
+      <header className="shrink-0 border-b border-line bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-5 lg:px-8">
+          <Link href={`/simulations/${simulation.id}` as Route} className="inline-flex items-center gap-2 text-sm font-semibold text-brand-dark">
+            <ArrowLeft className="h-4 w-4" />
+            В брифинг
+          </Link>
+          <div className="text-right">
+            <p className="font-heading text-lg font-bold">AI-тренажёр</p>
+          </div>
+        </div>
+        <div className="h-1 bg-brand-red" />
+      </header>
+
+      <ChatClient
+        simulationId={simulation.id}
+        title={simulation.title}
+        speakers={simulation.speakers}
+        goal={simulation.goal}
+        briefing={simulation.briefing}
+        participants={scene.participants}
+        turnOrder={scene.turnOrder}
+        criteria={simulation.criteria}
+        avoid={simulation.avoid}
+        attemptId={attempt}
+      />
+    </main>
+  );
+}

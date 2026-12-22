@@ -1,0 +1,332 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* RGB-каналы: Tailwind собирает из них rgb(... / <alpha-value>) для opacity-классов. */
+  --brand: 30 90 170;
+  --brand-dark: 21 66 127;
+  --brand-soft: 232 239 248;
+  --brand-red: 237 27 47;
+  --reward: 242 179 61;
+  --success: 31 157 107;
+  --ink: 15 27 45;
+  --muted: 91 107 128;
+  --line: 217 225 236;
+  --bg: 245 247 250;
+  --font-heading: "Montserrat";
+  --font-sans: "Inter";
+  --navy: 8 24 48;
+  --gold: 201 162 76;
+  --shadow-soft: 0 1px 2px rgb(15 27 45 / 0.04), 0 18px 48px -28px rgb(15 27 45 / 0.28);
+  --shadow-lift: 0 2px 4px rgb(15 27 45 / 0.05), 0 28px 64px -30px rgb(15 27 45 / 0.36);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+  margin: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background:
+    radial-gradient(1100px 640px at 8% -8%, rgb(30 90 170 / 0.12), transparent 62%),
+    radial-gradient(900px 560px at 102% -4%, rgb(237 27 47 / 0.065), transparent 58%),
+    rgb(var(--bg));
+  background-attachment: fixed;
+  color: rgb(var(--ink));
+  font-family: var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgb(var(--brand) / 0.18);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--brand) / 0.65);
+  outline-offset: 3px;
+}
+
+.markdown-lite .markdown-table-wrap {
+  margin: 1rem 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid rgb(var(--line));
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 0.7);
+  -webkit-overflow-scrolling: touch;
+}
+
+.markdown-lite table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+}
+
+.markdown-lite th,
+.markdown-lite td {
+  border: 1px solid rgb(var(--line));
+  padding: 0.55rem 0.7rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown-lite th {
+  background: rgb(var(--brand-soft));
+}
+
+.markdown-lite p {
+  margin: 0.75rem 0;
+}
+
+.markdown-lite h2,
+.markdown-lite h3,
+.markdown-lite h4 {
+  margin: 1.1rem 0 0.45rem;
+  color: rgb(var(--ink));
+  font-family: var(--font-heading);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.markdown-lite h2 { font-size: 1.25rem; }
+.markdown-lite h3 { font-size: 1.05rem; }
+.markdown-lite h4 { font-size: 0.95rem; }
+
+.markdown-lite ul,
+.markdown-lite ol {
+  margin: 0.75rem 0;
+  padding-left: 1.35rem;
+}
+
+.markdown-lite ul { list-style: disc; }
+.markdown-lite ol { list-style: decimal; }
+.markdown-lite li { margin: 0.35rem 0; }
+
+.markdown-lite blockquote {
+  margin: 0.9rem 0;
+  border-left: 4px solid rgb(var(--brand));
+  border-radius: 0.35rem;
+  background: rgb(var(--brand-soft));
+  padding: 0.65rem 0.8rem;
+  color: rgb(var(--muted));
+}
+
+.markdown-lite code {
+  border-radius: 0.3rem;
+  background: rgb(var(--brand-soft));
+  padding: 0.1rem 0.3rem;
+  font-size: 0.85em;
+}
+
+.markdown-lite pre {
+  margin: 0.8rem 0;
+  overflow-x: auto;
+  border: 1px solid rgb(var(--line));
+  border-radius: 0.75rem;
+  background: rgb(2 6 17 / 0.65);
+  padding: 0.85rem;
+  color: rgb(214 237 255);
+}
+
+.markdown-lite a {
+  color: rgb(var(--brand-dark));
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .markdown-lite table {
+    min-width: 560px;
+    font-size: 0.75rem;
+  }
+  .markdown-lite th,
+  .markdown-lite td {
+    padding: 0.45rem 0.55rem;
+  }
+}
+
+@layer components {
+  .premium-kicker {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .premium-card {
+    border: 1px solid rgb(var(--line) / 0.8);
+    border-radius: 1.25rem;
+    background: rgb(255 255 255 / 0.88);
+    box-shadow: var(--shadow-soft);
+    backdrop-filter: blur(14px);
+  }
+
+  .premium-button {
+    background-image: linear-gradient(135deg, rgb(var(--brand)), rgb(var(--brand-dark)));
+    box-shadow: 0 12px 28px -14px rgb(var(--brand) / 0.8);
+    transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease;
+  }
+
+  .premium-button:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 18px 36px -16px rgb(var(--brand) / 0.85);
+    filter: saturate(1.06);
+  }
+
+  .premium-button:active:not(:disabled) {
+    transform: translateY(0);
+  }
+
+  .premium-input {
+    background: rgb(255 255 255 / 0.9);
+    transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+  }
+
+  .premium-input:focus {
+    background: #fff;
+    border-color: rgb(var(--brand) / 0.7);
+    box-shadow: 0 0 0 4px rgb(var(--brand) / 0.1);
+  }
+
+  .login-hero {
+    background:
+      radial-gradient(720px 520px at 18% 18%, rgb(64 132 214 / 0.5), transparent 62%),
+      radial-gradient(520px 380px at 100% 100%, rgb(237 27 47 / 0.18), transparent 65%),
+      rgb(var(--brand-dark));
+  }
+
+  .goal-card {
+    background:
+      linear-gradient(135deg, rgb(var(--brand-soft) / 0.95), rgb(255 255 255 / 0.92)),
+      radial-gradient(420px 220px at 100% 0%, rgb(var(--brand) / 0.1), transparent 70%);
+  }
+
+  .chat-message {
+    animation: premium-rise 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+main > header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgb(255 255 255 / 0.82);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 1px 0 rgb(var(--line) / 0.65);
+}
+
+main .rounded-lg.border.border-line.bg-white {
+  border-color: rgb(var(--line) / 0.78);
+  border-radius: 1.25rem;
+  background: rgb(255 255 255 / 0.9);
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: blur(14px);
+}
+
+main a.group.rounded-lg.border.border-line.bg-white {
+  transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+}
+
+main a.group.rounded-lg.border.border-line.bg-white:hover {
+  transform: translateY(-3px);
+  border-color: rgb(var(--brand) / 0.35);
+  box-shadow: var(--shadow-lift);
+}
+
+main a.bg-brand,
+main button.bg-brand {
+  background-image: linear-gradient(135deg, rgb(var(--brand)), rgb(var(--brand-dark)));
+  box-shadow: 0 12px 28px -14px rgb(var(--brand) / 0.8);
+  transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease;
+}
+
+main a.bg-brand:hover,
+main button.bg-brand:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 18px 36px -16px rgb(var(--brand) / 0.85);
+  filter: saturate(1.06);
+}
+
+main button.border:hover:not(:disabled),
+main a.border:hover {
+  border-color: rgb(var(--brand) / 0.35);
+  background-color: rgb(var(--brand-soft) / 0.55);
+}
+
+main input,
+main textarea {
+  transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+}
+
+main input:focus,
+main textarea:focus {
+  border-color: rgb(var(--brand) / 0.7);
+  box-shadow: 0 0 0 4px rgb(var(--brand) / 0.1);
+}
+
+@keyframes premium-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes premium-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  main > section {
+    animation: premium-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  [role="dialog"] > div {
+    animation: premium-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

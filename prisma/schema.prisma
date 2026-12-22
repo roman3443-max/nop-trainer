@@ -1,0 +1,164 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum AttemptStatus {
+  active
+  finished
+  graded
+  grading_failed
+  abandoned
+}
+
+enum MessageRole {
+  student
+  character
+  system
+}
+
+enum LlmCallType {
+  role
+  grader
+}
+
+model Student {
+  id             String     @id @default(cuid())
+  displayName    String
+  normalizedName String
+  group          String
+  pinHash        String
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  onboardingSeenAt DateTime?
+  sessions       Session[]
+  attempts       Attempt[]
+  badges         StudentBadge[]
+  loginFailures  LoginFailure[]
+
+  @@unique([normalizedName, group])
+  @@index([group])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  studentId String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model LoginFailure {
+  id             String   @id @default(cuid())
+  studentId      String?
+  normalizedName String
+  group          String
+  ipHash         String
+  createdAt      DateTime @default(now())
+  student        Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([normalizedName, group, createdAt])
+  @@index([ipHash, createdAt])
+}
+
+model Attempt {
+  id                  String        @id @default(cuid())
+  studentId           String
+  simulationId        String
+  sourceSimulationId  String
+  level               Int
+  status              AttemptStatus @default(active)
+  isCertification     Boolean       @default(false)
+  startedAt           DateTime      @default(now())
+  finishedAt          DateTime?
+  gradedAt            DateTime?
+  rawScore            Int?
+  penalty             Int?
+  finalScore          Int?
+  band                String?
+  promptVersion       String?
+  rulesVersion        Int           @default(1)
+  roleModel           String?
+  graderModel         String?
+  inFlight            Boolean       @default(false)
+  inFlightAt          DateTime?
+  student             Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  messages            Message[]
+  grade               Grade?
+  llmCalls            LlmCall[]
+
+  @@index([studentId, simulationId, level])
+  @@index([status])
+}
+
+model Message {
+  id        String      @id @default(cuid())
+  attemptId String
+  role      MessageRole
+  speaker   String?
+  content   String
+  turn      Int
+  createdAt DateTime    @default(now())
+  attempt   Attempt     @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId, turn])
+}
+
+model Grade {
+  id            String   @id @default(cuid())
+  attemptId     String   @unique
+  rawJson        Json
+  publicJson     Json
+  modelJson      Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  attempt        Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+}
+
+model LlmCall {
+  id             String      @id @default(cuid())
+  attemptId      String?
+  type           LlmCallType
+  provider       String?
+  model          String
+  promptTokens   Int?
+  outputTokens   Int?
+  totalTokens    Int?
+  costMicroUsd   BigInt      @default(0)
+  costRubMicro   BigInt      @default(0)
+  usageSource    String?
+  durationMs     Int
+  error          String?
+  createdAt      DateTime    @default(now())
+  attempt        Attempt?    @relation(fields: [attemptId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}
+
+model StudentBadge {
+  id        String   @id @default(cuid())
+  studentId String
+  badgeId   String
+  earnedAt  DateTime @default(now())
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, badgeId])
+}
+
+model RateCounter {
+  id        String   @id @default(cuid())
+  scope     String
+  key       String
+  windowAt  DateTime
+  count     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([scope, key, windowAt])
+}
